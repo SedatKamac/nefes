@@ -35,3 +35,9 @@ jobs:
           name: Nefes-Windows-VST3
           path: build/Nefes_artefacts/Release/VST3
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hostcheck
+          path: build/nefes_hostcheck_artefacts/Release/nefes_hostcheck.exe
+          if-no-files-found: error
