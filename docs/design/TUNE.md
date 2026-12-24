@@ -43,7 +43,7 @@ Studio looks ahead, so each grain uses the pitch measured at its own centre. Liv
   towards that swing: this must stay longer than the 60 ms wait, or a new note excuses itself.
 - A correction of an earlier choice glides (40 ms time constant); a sung step of 60 cents or more jumps.
 - A history spanning over 3 semitones holds octave errors, so it gives no verdict.
-- Stated settling time: 0.55 s from onset, for notes 30-40 cents off (last wrong frame in 13,500 takes: 0.516 s).
+- Stated settling time: 0.55 s from onset, for notes 30-40 cents off (with random pitch jitter, 0 to 5 of 13,500 takes stay on the wrong note, depending on the draw).
 - Rejected: only narrowing the margin and lengthening the opening; QA measured 4-8 cents more
   vibrato swing with it.
 - Humanize adds up to 150 ms from 120 ms of note age, faded out below 10 ms speed, so 0 ms stays hard.
