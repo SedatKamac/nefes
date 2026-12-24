@@ -1,6 +1,9 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Loads a VST3 the way a DAW does and checks scanning, layouts, processing, state, latency and the editor.
+//
+//   nefes_hostcheck Nefes.vst3         runs the checks
+//   nefes_hostcheck Nefes.vst3 show    plays a tone and keeps the window open for 20 seconds
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cmath>
@@ -98,13 +101,53 @@ void run(const juce::String& path)
     check(true, "editor opens and closes five times");
     p->releaseResources();
 }
+
+// To see whether the window is really painted, for example under Wine.
+class Showcase : private juce::Timer {
+public:
+    explicit Showcase(const juce::String& path)
+    {
+        juce::OwnedArray<juce::PluginDescription> found;
+        format_.findAllTypesForFile(found, path);
+        juce::String error;
+        if (!found.isEmpty()) plugin_ = format_.createInstanceFromDescription(*found[0], 48000.0, 512, error);
+        if (plugin_ != nullptr) {
+            plugin_->prepareToPlay(48000.0, 512);
+            editor_.reset(plugin_->createEditorAndMakeActive());
+        }
+        check(editor_ != nullptr, "window for looking at " + error);
+        if (editor_ != nullptr) {
+            editor_->addToDesktop(0);
+            editor_->setVisible(true);
+        }
+        startTimerHz(20);
+    }
+
+private:
+    void timerCallback() override
+    {
+        if (editor_ != nullptr && ++ticks_ < 400) { play(*plugin_, 48000.0, 512, 0.05); return; }
+        stopTimer();
+        juce::MessageManager::getInstance()->stopDispatchLoop();
+    }
+
+    juce::VST3PluginFormat format_;
+    Plugin plugin_;
+    std::unique_ptr<juce::AudioProcessorEditor> editor_;
+    int ticks_ = 0;
+};
 }
 
 int main(int argc, char* argv[])
 {
-    if (argc != 2) { std::cerr << "nefes_hostcheck Nefes.vst3\n"; return 2; }
+    if (argc < 2) { std::cerr << "nefes_hostcheck Nefes.vst3 [show]\n"; return 2; }
     const juce::ScopedJuceInitialiser_GUI juce;
     const juce::String path = juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[1])).getFullPathName();
+    if (argc > 2) {
+        const Showcase showcase(path);
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        return failures == 0 ? 0 : 1;
+    }
     juce::MessageManager::callAsync([path] { run(path); juce::MessageManager::getInstance()->stopDispatchLoop(); });
     juce::MessageManager::getInstance()->runDispatchLoop();
     std::cout << (failures == 0 ? "all checks passed\n" : "some checks failed\n");
