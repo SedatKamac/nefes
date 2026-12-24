@@ -28,6 +28,9 @@ public:
     int getDefaultScrollbarWidth() override { return 8; }
     void drawScrollbar(juce::Graphics&, juce::ScrollBar&, int x, int y, int width, int height, bool vertical,
                        int thumbStart, int thumbSize, bool mouseOver, bool mouseDown) override;
+
+private:
+    const juce::SharedResourcePointer<Typefaces> typefaces_;
 };
 
 } // namespace nefes::ui

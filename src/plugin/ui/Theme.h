@@ -38,10 +38,14 @@ inline constexpr float corner = 4.0f;
 inline constexpr float wordmark = 23.0f, prompt = 17.0f, section = 15.0f, body = 13.0f, label = 12.0f, axis = 11.0f;
 }
 
-inline juce::Font font(float height, bool bold = false)
-{
-    return juce::Font(juce::FontOptions(height, bold ? juce::Font::bold : juce::Font::plain));
-}
+// The fonts come with the plugin. Looking them up in the system, or asking it for fallback glyphs, makes Wine
+// open every installed font again and again until the window no longer paints. Look keeps them loaded.
+struct Typefaces {
+    Typefaces();
+    const juce::Typeface::Ptr regular, bold;
+};
+
+juce::Font font(float height, bool bold = false);
 
 inline void drawText(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> area, juce::Colour colour,
                      float height, juce::Justification where = juce::Justification::centredLeft, bool bold = false)

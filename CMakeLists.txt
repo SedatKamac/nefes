@@ -66,13 +66,15 @@ if(NEFES_BUILD_PLUGIN)
 
     file(GLOB NEFES_PLUGIN_SOURCES CONFIGURE_DEPENDS src/plugin/*.cpp src/plugin/ui/*.cpp)
     target_sources(Nefes PRIVATE ${NEFES_PLUGIN_SOURCES})
+    juce_add_binary_data(nefes_fonts HEADER_NAME NefesFonts.h NAMESPACE NefesFonts
+        SOURCES resources/fonts/LiberationSans-Regular.ttf resources/fonts/LiberationSans-Bold.ttf)
     target_compile_definitions(Nefes PUBLIC
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_DISPLAY_SPLASH_SCREEN=0)
     target_link_libraries(Nefes
-        PRIVATE nefes_core juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_basics
+        PRIVATE nefes_core nefes_fonts juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_basics
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
     if(NEFES_BUILD_TOOLS)

@@ -24,6 +24,7 @@ juce::TextLayout layoutTooltip(const juce::String& text)
 
 Look::Look()
 {
+    setDefaultSansSerifTypeface(typefaces_->regular);
     setColour(juce::PopupMenu::backgroundColourId, colour::raised);
     setColour(juce::TextEditor::textColourId, colour::text);
     setColour(juce::TextEditor::highlightColourId, colour::saffron);

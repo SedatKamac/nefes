@@ -86,4 +86,5 @@ Testler: `build/nefes_tests`. `-DNEFES_BUILD_TOOLS=ON` ile iki araç daha derlen
 ## Lisans
 
 Nefes: [AGPL-3.0-or-later](LICENSE). [JUCE](https://juce.com) AGPLv3 koşullarıyla kullanılır.
+Arayüzdeki yazı tipi Liberation Sans, [SIL OFL 1.1](resources/fonts/LICENSE-OFL.txt) ile dağıtılır.
 VST, Steinberg Media Technologies GmbH'nin tescilli markasıdır.
