@@ -1,0 +1,44 @@
+--- a/modules/juce_gui_basics/native/juce_VBlank_windows.cpp	2026-12-24 17:05:32.440977255 +0300
++++ b/modules/juce_gui_basics/native/juce_VBlank_windows.cpp	2026-12-24 17:05:32.474894079 +0300
+@@ -117,27 +117,25 @@
+     {
+         for (;;)
+         {
+-            if (output->WaitForVBlank() == S_OK)
+-            {
+-                const auto now = Time::getMillisecondCounterHiRes();
++            // Some systems (plain Wine, for one) cannot report the vertical blank. Without this fallback
++            // the window would never be painted and the destructor would wait for this thread forever.
++            if (output->WaitForVBlank() != S_OK)
++                sleep (16);
+ 
+-                if (now - lastVBlankEvent.exchange (now) < 1.0)
+-                    sleep (1);
++            const auto now = Time::getMillisecondCounterHiRes();
+ 
+-                const auto stateToRead = state.fetch_or (flagPaintPending);
++            if (now - lastVBlankEvent.exchange (now) < 1.0)
++                sleep (1);
+ 
+-                if ((stateToRead & flagExit) != 0)
+-                    return;
++            const auto stateToRead = state.fetch_or (flagPaintPending);
+ 
+-                if ((stateToRead & flagPaintPending) != 0)
+-                    continue;
++            if ((stateToRead & flagExit) != 0)
++                return;
+ 
+-                triggerAsyncUpdate();
+-            }
+-            else
+-            {
+-                sleep (1);
+-            }
++            if ((stateToRead & flagPaintPending) != 0)
++                continue;
++
++            triggerAsyncUpdate();
+         }
+     }
+ 

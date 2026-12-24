@@ -16,7 +16,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Get JUCE
-        run: git clone --branch 9.0.7 --depth 1 https://github.com/juce-framework/JUCE external/JUCE
+        run: |
+          git clone -c core.autocrlf=false --branch 9.0.7 --depth 1 https://github.com/juce-framework/JUCE external/JUCE
+          git -C external/JUCE apply --ignore-whitespace ../../patches/juce-vblank-without-dxgi.patch
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Configure
         run: cmake -S . -B build -A x64 -DNEFES_BUILD_TOOLS=ON

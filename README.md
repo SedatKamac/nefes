@@ -66,6 +66,9 @@ cmake -S . -B build -G Ninja && cmake --build build -j1
 
 `-j1` az bellekli bilgisayarlar içindir; 16 GB ve üstünde kaldırabilirsin. Sonuç `build/Nefes_artefacts/Release` içindedir.
 
+Windows sürümü [GitHub Actions](.github/workflows/windows.yml) ile derlenir. `patches` içindeki küçük JUCE yaması, pencerenin
+Wine'da (Bottles) donmasını önler.
+
 Testler: `build/nefes_tests`. `-DNEFES_BUILD_TOOLS=ON` ile iki araç daha derlenir:
 
 - `nefes_render render giris.wav cikis.wav "karanlık trap"` bir dosyayı pluginden geçirir.
