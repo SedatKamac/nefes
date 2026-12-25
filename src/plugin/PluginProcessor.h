@@ -115,6 +115,8 @@ private:
     std::atomic<bool> advancedView_ {false}, keyGuessSettled_ {false};   // of the project, not of a setting
     VocalAnalysis analysis_ {};
 
+    std::atomic<int> loads_ {0};   // projects loaded so far
+    int loadsBeforeEdit_ = 0;
     Snapshot beforeEdit_;          // when the current hand edit began
     bool burstHasStep_ = false;    // the top of undo_ belongs to the burst that is going on
     HandEdits::Touched inBurst_;   // everything it has moved so far

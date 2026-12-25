@@ -78,6 +78,10 @@ void Tuner::onFrame() noexcept
 
 void Tuner::process(float* mono, int n) noexcept
 {
+    if (forgetKey_.load(std::memory_order_relaxed)) {
+        keyFinder_.forget();
+        forgetKey_.store(false, std::memory_order_relaxed);
+    }
     fresh_ = false;
     for (int i = 0; i < n; ++i) {
         const float x = std::isfinite(mono[i]) ? mono[i] : 0.0f;

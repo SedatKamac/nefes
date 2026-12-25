@@ -29,7 +29,8 @@ public:
     float correctionCents() const noexcept { return cents_.load(std::memory_order_relaxed); }
 
     // Works while the tuner is off, too. Any thread. Survives reset() and prepare().
-    KeyGuess keyGuess() const noexcept { return keyFinder_.guess(); }
+    KeyGuess keyGuess() const noexcept { return forgetKey_.load(std::memory_order_relaxed) ? KeyGuess {} : keyFinder_.guess(); }
+    void forgetKey() noexcept { forgetKey_.store(true, std::memory_order_relaxed); }   // another song
 
 private:
     static_assert(std::atomic<float>::is_always_lock_free);
@@ -41,6 +42,7 @@ private:
     PitchDetector detector_;
     PitchCorrector corrector_;
     KeyFinder keyFinder_;
+    std::atomic<bool> forgetKey_ {false};   // done by the audio thread
     PsolaShifter shifter_;
     PitchRing<float> input_;
 

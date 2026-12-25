@@ -171,6 +171,12 @@ TEST(Tuner, keyGuessFollowsTheReference)
     for (std::size_t i = 0; i + 480 <= x.size(); i += 480) tuner.process(x.data() + i, 480);
     EXPECT_TRUE(tuner.keyGuess().ready);
     EXPECT_EQ(majorOf(tuner.keyGuess()), 0);
+
+    // Another project: the old answer is gone at once and does not come back.
+    tuner.forgetKey();
+    EXPECT_FALSE(tuner.keyGuess().ready);
+    tuner.process(x.data(), 480);
+    EXPECT_FALSE(tuner.keyGuess().ready);
 }
 
 TEST(KeyFinder, neverTearsWhenReadFromAnotherThread)

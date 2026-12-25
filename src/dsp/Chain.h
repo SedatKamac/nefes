@@ -38,6 +38,7 @@ public:
 
     int latencySamples() const noexcept { return latency_; }
     VocalAnalyzer& analyzer() noexcept { return analyzer_; }
+    void forgetKey() noexcept { tuner_.forgetKey(); }   // any thread
 
     // Meters, any thread.
     float inputPeak() const noexcept { return inputPeak_.load(std::memory_order_relaxed); }

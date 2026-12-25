@@ -135,3 +135,27 @@ TEST(TuneQuality, fullTable)
                 bench::print("ALL", total);
             }
 }
+
+TEST(PitchCorrector, aRestartDependsOnNothingBefore)
+{
+    // Wherever the last take was cut off, the next one is tuned the same way.
+    const auto params = defaultValues().with(P::tuneOn, 1).with(P::tuneScale, 1).with(P::tuneSpeed, 0).with(P::tuneHumanize, 0);
+    const auto pitchAt = [](int i) { return 60.0 + 0.9 * std::sin(i * 0.031) + 0.4 * std::sin(i * 0.17); };
+    PitchCorrector fresh;
+    fresh.setParams(params);
+    fresh.prepare(0.002);
+    std::vector<double> expected;
+    for (int i = 0; i < 300; ++i) expected.push_back(fresh.process(true, pitchAt(i)).output);
+
+    PitchCorrector used;
+    used.setParams(params);
+    used.prepare(0.002);
+    for (int cut = 1; cut < 260; cut += 3) {
+        for (int i = 0; i < cut; ++i) used.process(true, 61.0 + 0.45 * std::sin(i * 0.02));
+        used.reset();
+        int different = 0;
+        for (int i = 0; i < 300; ++i) different += used.process(true, pitchAt(i)).output != expected[static_cast<std::size_t>(i)];
+        ASSERT_EQ(different, 0) << cut;
+        used.reset();
+    }
+}

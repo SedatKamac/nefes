@@ -292,6 +292,24 @@ void checkHandUndo(bool advanced)
         expect(value("tuneOn") > 0.5f && undoAll(p) == 1 && value("tuneOn") < 0.5f, "the autotune slider and the switch it turns on are one step");
     }
 
+    {
+        NefesEditor closing(p, p);
+        auto& held = control<ui::Knob>(closing, advanced ? "Reverb Mix" : "Reverb");
+        held.mouseDown(mouseAt(held, {40.0f, 60.0f}, {40.0f, 60.0f}));
+        held.mouseDrag(mouseAt(held, {40.0f, 30.0f}, {40.0f, 60.0f}));
+    }
+    expect(undoAll(p) == 1, "a window closed in the middle of a drag leaves one step");
+    drag(reverb, 40);
+    expect(undoAll(p) == 1, "and later drags still count");
+
+    juce::MemoryBlock project;
+    p.getStateInformation(project);
+    reverb.mouseDown(mouseAt(reverb, {40.0f, 60.0f}, {40.0f, 60.0f}));
+    reverb.mouseDrag(mouseAt(reverb, {40.0f, 30.0f}, {40.0f, 60.0f}));
+    p.setStateInformation(project.getData(), static_cast<int>(project.getSize()));
+    reverb.mouseUp(mouseAt(reverb, {40.0f, 30.0f}, {40.0f, 60.0f}));
+    expect(!p.canUndo(), "a project loaded during a drag has no step of the old one");
+
     p.applyStyle("lofi");
     p.ask("reverb azalt");
     expect(undoAll(p) == 2, "a style or a request is one step");

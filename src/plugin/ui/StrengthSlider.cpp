@@ -11,8 +11,8 @@ constexpr float kTrackHeight = 6.0f, kThumb = 20.0f;
 } // namespace
 
 StrengthSlider::StrengthSlider(juce::AudioProcessorValueTreeState& state, std::function<void()> turnOn)
-    : juce::Slider(LinearHorizontal, NoTextBox), turnOn_(std::move(turnOn)),
-      attachment_(*state.getParameter(info(ParamId::tuneSpeed).key), *this)
+    : juce::Slider(LinearHorizontal, NoTextBox), parameter_(*state.getParameter(info(ParamId::tuneSpeed).key)), turnOn_(std::move(turnOn)),
+      attachment_(parameter_, *this)
 {
     const auto names = simpleText(ParamId::tuneSpeed);
     setTitle(names.title);
@@ -24,6 +24,9 @@ StrengthSlider::StrengthSlider(juce::AudioProcessorValueTreeState& state, std::f
     onDragStart = [this] { if (dimmed_) turnOn_(); };
     textFromValueFunction = [](double v) { return formatValue(ParamId::tuneSpeed, static_cast<float>(v)); };
 }
+
+// The host may close the window while the mouse is still down.
+StrengthSlider::~StrengthSlider() { if (getThumbBeingDragged() >= 0) parameter_.endChangeGesture(); }
 
 void StrengthSlider::setDimmed(bool dimmed)
 {

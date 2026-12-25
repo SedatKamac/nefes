@@ -41,6 +41,8 @@ void KeyNotice::close()
 
 void KeyNotice::userChoseKey()
 {
+    // Only the root is no key yet: the offer still helps then.
+    if (juce::roundToInt(valueOf(bridge_.parameters(), ParamId::tuneScale)) == kChromatic) return;
     if (isSensible(bridge_.keyGuess())) bridge_.dismissKeyGuess();
 }
 
@@ -86,6 +88,8 @@ juce::String KeyNotice::text() const
     if (mode_ == Mode::offer)
         return tr("Tonun ") + choiceLabels(ParamId::tuneKey)[offered_.key] + " "
              + choiceLabels(ParamId::tuneScale)[offered_.scale].toLowerCase() + tr(" gibi duruyor.");
+    if (wording_ == Wording::simple && bridge_.isKeyGuessSettled())   // no more guesses in this project
+        return tr("Şarkının tonunu seç, autotune doğru notaları bulsun.");
     return wording_ == Wording::full ? tr("Şarkının tonunu yukarıdan seç, sonra:")
                                      : tr("Şarkının tonunu seç. Bilmiyorsan söylemeye başla, tahmin edeyim.");
 }

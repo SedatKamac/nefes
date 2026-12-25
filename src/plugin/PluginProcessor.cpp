@@ -67,7 +67,7 @@ NefesProcessor::NefesProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo())
                                       .withOutput("Output", juce::AudioChannelSet::stereo())),
       apvts_(*this, nullptr, "Parameters", createLayout()),
-      handEdits_(*this, [this] { beforeEdit_ = capture(); },
+      handEdits_(*this, [this] { loadsBeforeEdit_ = loads_; beforeEdit_ = capture(); },
                  [this](const HandEdits::Touched& touched, bool continues) { finishHandEdit(touched, continues); })
 {
     for (const ParamInfo& p : kParams) {
@@ -240,6 +240,12 @@ void NefesProcessor::pushUndo(Snapshot before)
 
 void NefesProcessor::finishHandEdit(const HandEdits::Touched& touched, bool continues)
 {
+    if (loadsBeforeEdit_ != loads_) {   // a project was loaded meanwhile: what was before belongs to the old one
+        burstHasStep_ = false;
+        inBurst_.reset();
+        handEdits_.breakBurst();
+        return;
+    }
     // Only what the hand touched counts: automation may move other parameters at the same time.
     inBurst_ = continues ? inBurst_ | touched : touched;
     const ParamValues now = currentValues();
@@ -485,6 +491,8 @@ void NefesProcessor::setStateInformation(const void* data, int size)
     otherSlot_ = otherSlotUsed_ ? fromTree(other) : Snapshot();
     undo_.clear();
     otherUndo_.clear();
+    ++loads_;
+    chain_.forgetKey();
 }
 
 juce::AudioProcessorEditor* NefesProcessor::createEditor() { return new NefesEditor(*this, *this); }

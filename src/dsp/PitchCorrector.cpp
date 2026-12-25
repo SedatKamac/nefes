@@ -84,7 +84,7 @@ void PitchCorrector::reset() noexcept
 {
     active_ = false;
     fresh_ = true;
-    note_ = average_ = age_ = phrase_ = pastRaw_ = pastAverage_ = 0;
+    note_ = average_ = age_ = phrase_ = pastRaw_ = pastAverage_ = calm_ = rest_ = 0;
     gap_ = 1;
     steps_ = 0;
     revised_ = 0;
@@ -266,7 +266,7 @@ void PitchCorrector::startSyllable(double pitch) noexcept
 {
     if (!active_ || past(pitch) > kMargin) note_ = nearest(pitch);
     average_ = pitch;
-    age_ = phrase_ = pastRaw_ = pastAverage_ = calm_ = 0;
+    age_ = phrase_ = pastRaw_ = pastAverage_ = calm_ = rest_ = 0;
     previous_ = -1000;
     bounces_ = 0;
     forget();

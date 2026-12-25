@@ -17,6 +17,7 @@ class StrengthSlider : public juce::Slider {
 public:
     // Moving the slider while autotune is off calls `turnOn` first.
     StrengthSlider(juce::AudioProcessorValueTreeState&, std::function<void()> turnOn);
+    ~StrengthSlider() override;
 
     void setDimmed(bool);
 
@@ -32,6 +33,7 @@ public:
 private:
     void moveTo(double proportion);
 
+    juce::RangedAudioParameter& parameter_;
     std::function<void()> turnOn_;
     bool dimmed_ = false;
     juce::SliderParameterAttachment attachment_;

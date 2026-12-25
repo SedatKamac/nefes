@@ -8,11 +8,11 @@ or English. Free software under the AGPL-3.0-or-later.*
 
 ![Nefes arayüzü](docs/nefes.png)
 
-> Sürüm 0.1. Ses kalitesi yapay seslerle ölçüldü, gerçek vokallerle henüz denenmedi.
+> Sürüm 0.2. Ses kalitesi yapay seslerle ölçüldü, gerçek vokallerle henüz denenmedi.
 
 ## Windows'ta kurulum (FL Studio)
 
-1. [Nefes-0.1-Windows.zip](https://github.com/SedatKamac/nefes/releases/latest) dosyasını indir ve **Tümünü ayıkla** de.
+1. [Nefes-0.2-Windows.zip](https://github.com/SedatKamac/nefes/releases/latest) dosyasını indir ve **Tümünü ayıkla** de.
 2. İçindeki `Nefes.vst3` klasörünü olduğu gibi `C:\Program Files\Common Files\VST3` içine kopyala.
 3. FL Studio'da **Options > Manage plugins > Find installed plugins** ile tarat.
 4. Mikserde vokal kanalındaki boş bir **Slot**'a **Nefes**'i ekle.
@@ -24,7 +24,14 @@ or English. Free software under the AGPL-3.0-or-later.*
 1. DAW'da vokal kanalına **Nefes**'i ekle.
 2. **Sesimi dinle**'ye bas ve normal sesinle söyle. 5 saniyelik vokalden giriş seviyesi ve gate ayarlanır.
 3. Soldan bir stil seç ya da üstteki kutuya ne istediğini yaz.
-4. Autotune açıksa şarkının tonunu seç. En çok fark yaratan ayar budur.
+4. Autotune açıksa şarkının tonunu seç. En çok fark yaratan ayar budur. Bilmiyorsan söylemeye devam et: Nefes çoğu
+   melodide 20-30 saniye içinde tonu tahmin eder ve sorar, sen **Kullan** demeden değiştirmez.
+5. **Parlaklık, Kompresör, Doygunluk, Delay** ve **Reverb** düğmeleriyle ince ayar yap. **Geri al** her adımı geri alır.
+
+Nefes **Basit** görünümde açılır. Bütün ayarlar sağ üstteki **Gelişmiş** görünümündedir.
+
+Reverb, sen söylerken kendiliğinden geri çekilir ve cümle bitince açılır (otomatik sidechain). Basit görünümde
+**Söylerken reverb kısılsın** anahtarıyla kapatılır, Gelişmiş görünümde **Duck** ile ayarlanır.
 
 Kutuya yazabileceklerinden bazıları:
 
@@ -41,6 +48,8 @@ Sanatçı adları yalnızca bir ses yönü seçer; sanatçının gerçek ayarlar
 İstekler bilgisayarında, kelime tanıma ile çözülür. Yapay zekâ servisi kullanılmaz, hiçbir şey internete gönderilmez.
 
 ## Autotune
+
+Basit görünümde tek kaydırıcı vardır: **Doğal**dan **Robotik**e. Gelişmiş görünümde:
 
 - **Retune Speed:** 0 ms sert, robotik etki; 20-50 ms modern pop; 100 ms üstü doğal düzeltme.
 - **Humanize:** uzun notalarda düzeltmeyi gevşetir, vibrato kalır.

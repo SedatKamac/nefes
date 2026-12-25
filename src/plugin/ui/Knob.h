@@ -18,6 +18,7 @@ namespace nefes::ui {
 class Knob : public juce::Component, public juce::SettableTooltipClient {
 public:
     Knob(juce::AudioProcessorValueTreeState&, ParamId, juce::Colour valueColour, bool isHero = false);
+    ~Knob() override;
 
     // A dimmed knob belongs to a switched-off module. It still works.
     void setDimmed(bool);

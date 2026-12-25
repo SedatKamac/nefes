@@ -154,6 +154,9 @@ void Knob::paint(juce::Graphics& g)
     if (showsFocus(*this)) drawFocusRing(g, getLocalBounds().toFloat());
 }
 
+// The host may close the window while the mouse is still down.
+Knob::~Knob() { if (dragging_) attachment_.endGesture(); }
+
 void Knob::mouseEnter(const juce::MouseEvent&) { hovered_ = true; repaint(); }
 void Knob::mouseExit(const juce::MouseEvent&) { hovered_ = false; repaint(); }
 
