@@ -10,6 +10,15 @@ or English. Free software under the AGPL-3.0-or-later.*
 
 > Sürüm 0.1. Ses kalitesi yapay seslerle ölçüldü, gerçek vokallerle henüz denenmedi.
 
+## Windows'ta kurulum (FL Studio)
+
+1. [Nefes-0.1-Windows.zip](https://github.com/SedatKamac/nefes/releases/latest) dosyasını indir ve **Tümünü ayıkla** de.
+2. İçindeki `Nefes.vst3` klasörünü olduğu gibi `C:\Program Files\Common Files\VST3` içine kopyala.
+3. FL Studio'da **Options > Manage plugins > Find installed plugins** ile tarat.
+4. Mikserde vokal kanalındaki boş bir **Slot**'a **Nefes**'i ekle.
+
+64 bit Windows gerekir. Plugin imzalı değildir, bu yüzden Windows uyarı gösterebilir.
+
 ## Hızlı başlangıç
 
 1. DAW'da vokal kanalına **Nefes**'i ekle.
