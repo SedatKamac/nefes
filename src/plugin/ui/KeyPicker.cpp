@@ -79,4 +79,8 @@ void KeyPicker::paint(juce::Graphics& g)
     if (showsFocus(*this)) drawFocusRing(g, getLocalBounds().toFloat());
 }
 
+KeyMenu::KeyMenu(juce::AudioProcessorValueTreeState& state) : MenuChoice(state, ParamId::tuneKey) {}
+
+juce::String KeyMenu::menuLabel(int i) const { return labels_[i] + "  (" + tr(kSolfege[static_cast<std::size_t>(i)]) + ")"; }
+
 } // namespace nefes::ui

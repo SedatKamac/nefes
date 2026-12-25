@@ -110,6 +110,24 @@ ControlText controlText(ParamId id)
     return {juce::String::fromUTF8(raw.label), juce::String::fromUTF8(raw.title), juce::String::fromUTF8(raw.tip)};
 }
 
+ControlText simpleText(ParamId id)
+{
+    using P = ParamId;
+    struct Words { P id; const char *label, *tip; };
+    static constexpr Words kWords[] {
+        {P::eqAirGain, "Parlaklık", "Sağa çevirince ses parlak ve net, sola çevirince koyu ve yumuşak olur."},
+        {P::compMix, "Kompresör", "Bağırdığın ve fısıldadığın yerleri birbirine yaklaştırır. %0 hiç, %100 seçtiğin stilin tam ayarı."},
+        {P::satDrive, "Doygunluk", "Azı sesi ısıtır ve kalınlaştırır, çoğu kırıp kirletir (saturation)."},
+        {P::delayMix, "Delay", "Sözlerin arkasına tekrar eden yankı koyar; şarkının temposuna uyar."},
+        {P::reverbMix, "Reverb", "Sesi bir odanın veya salonun içindeymiş gibi duyurur."},
+        {P::reverbDuck, "Söylerken reverb kısılsın", "Sen söylerken reverb kendiliğinden geri çekilir, susunca dolar; sözler net kalır. Miktarı Gelişmiş'te Reverb Duck."},
+        {P::tuneSpeed, "Autotune sertliği", "Sola doğru sesin kendi hâli kalır, sağa doğru notalar robot gibi keskinleşir (Retune Speed)."},
+    };
+    for (const auto& w : kWords)
+        if (w.id == id) return {juce::String::fromUTF8(w.label), juce::String::fromUTF8(w.label), juce::String::fromUTF8(w.tip)};
+    return controlText(id);
+}
+
 juce::StringArray choiceLabels(ParamId id)
 {
     // Same order as kScaleNames and kRangeNames.

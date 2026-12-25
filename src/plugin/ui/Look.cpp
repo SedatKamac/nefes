@@ -1,12 +1,14 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Look.h"
 
+#include "StrengthSlider.h"
+
 namespace nefes::ui {
 namespace {
 
 constexpr float kTooltipWidth = 280.0f;
 constexpr int kTooltipPadding = 9, kTooltipGap = 5;
-constexpr int kLargestAnchor = 110;   // around bigger components the tip follows the pointer
+constexpr int kLargestAnchor = 130;   // around bigger components the tip follows the pointer
 constexpr int kListColumn = 40;
 
 juce::TextLayout layoutTooltip(const juce::String& text)
@@ -36,7 +38,7 @@ juce::Font Look::getPopupMenuFont() { return font(size::prompt - 2.0f); }
 
 void Look::getIdealPopupMenuItemSize(const juce::String& text, bool, int, int& width, int& height)
 {
-    height = 26;
+    height = 30;
     width = juce::GlyphArrangement::getStringWidthInt(getPopupMenuFont(), text) + 52;
 }
 
@@ -90,6 +92,12 @@ void Look::drawTooltip(juce::Graphics& g, const juce::String& text, int width, i
 {
     g.fillAll(colour::paper);
     layoutTooltip(text).draw(g, juce::Rectangle<int>(width, height).reduced(kTooltipPadding).toFloat());
+}
+
+juce::Slider::SliderLayout Look::getSliderLayout(juce::Slider& slider)
+{
+    if (const auto* strength = dynamic_cast<const StrengthSlider*>(&slider)) return {strength->trackArea(), {}};
+    return LookAndFeel_V4::getSliderLayout(slider);
 }
 
 void Look::fillTextEditorBackground(juce::Graphics& g, int width, int height, juce::TextEditor& editor)

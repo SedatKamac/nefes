@@ -36,8 +36,9 @@ ChoiceBase::ChoiceBase(juce::AudioProcessorValueTreeState& state, ParamId id)
 
 void ChoiceBase::select(int i)
 {
-    if (isEnabled() && juce::isPositiveAndBelow(i, labels_.size()))
-        attachment_.setValueAsCompleteGesture(static_cast<float>(i));
+    if (! isEnabled() || ! juce::isPositiveAndBelow(i, labels_.size())) return;
+    attachment_.setValueAsCompleteGesture(static_cast<float>(i));
+    if (onUserChange) onUserChange();
 }
 
 bool ChoiceBase::keyPressed(const juce::KeyPress& key)
@@ -130,7 +131,7 @@ void MenuChoice::activate()
     juce::PopupMenu menu;
     menu.setLookAndFeel(&getLookAndFeel());
     for (int i = 0; i < labels_.size(); ++i)
-        menu.addItem(i + 1, labels_[i], true, i == index());
+        menu.addItem(i + 1, menuLabel(i), true, i == index());
 
     // Shown inside the editor, so it scales with it and needs no extra desktop window.
     menu.showMenuAsync(juce::PopupMenu::Options()

@@ -22,6 +22,8 @@ public:
     juce::Rectangle<int> getTooltipBounds(const juce::String& tip, juce::Point<int> pos, juce::Rectangle<int> parent) override;
     void drawTooltip(juce::Graphics&, const juce::String& text, int width, int height) override;
 
+    juce::Slider::SliderLayout getSliderLayout(juce::Slider&) override;
+
     void drawTextEditorOutline(juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void fillTextEditorBackground(juce::Graphics&, int width, int height, juce::TextEditor&) override;
 

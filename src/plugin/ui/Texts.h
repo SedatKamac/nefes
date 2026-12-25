@@ -19,6 +19,9 @@ struct ControlText {
 
 ControlText controlText(ParamId);
 
+// The words of the simple view, for people who have never mixed. Falls back to controlText.
+ControlText simpleText(ParamId);
+
 // Labels of a choice parameter in index order.
 juce::StringArray choiceLabels(ParamId);
 

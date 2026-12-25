@@ -2,7 +2,7 @@
 //
 //   nefes_render render in.wav out.wav ["text request"]   processes a file, latency removed
 //   nefes_render shots in.wav out-dir                     screenshots of the editor while the file plays
-//   nefes_render check                                    undo, A/B, project state and tail length
+//   nefes_render check                                    undo, A/B, project state, view choice, key guess, tail length
 #include "assist/Interpreter.h"
 #include "plugin/PluginEditor.h"
 #include "plugin/PluginProcessor.h"
@@ -108,13 +108,83 @@ int render(const juce::File& in, const juce::File& out, const juce::String& requ
     return 0;
 }
 
+int failures = 0;
+
+void expect(bool ok, const char* what)
+{
+    std::cout << (ok ? "ok    " : "FAIL  ") << what << '\n';
+    if (!ok) ++failures;
+}
+
+juce::MemoryBlock stateOf(nefes::NefesProcessor& p)
+{
+    juce::MemoryBlock state;
+    p.getStateInformation(state);
+    return state;
+}
+
+void load(nefes::NefesProcessor& p, const juce::MemoryBlock& state)
+{
+    p.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+}
+
+// Version 0.1 wrote the same tree without the properties of the window.
+juce::MemoryBlock asWrittenByOldVersion(const juce::MemoryBlock& state)
+{
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    xml->removeAttribute("advancedView");
+    xml->removeAttribute("keyGuessSettled");
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    return old;
+}
+
+void checkView()
+{
+    nefes::NefesProcessor p;
+    expect(!p.isAdvancedView(), "a new instance opens in the simple view");
+    p.applyStyle("lofi");
+    p.setAdvancedView(true);
+    p.undo();
+    expect(p.isAdvancedView() && !p.canUndo(), "undo leaves the view alone");
+    p.toggleSlot();
+    p.toggleSlot();
+    expect(p.isAdvancedView(), "A/B leaves the view alone");
+    for (auto* x : p.getParameters())
+        if (x->getName(100).containsIgnoreCase("view")) expect(false, "the view is not a parameter");
+
+    p.applyStyle("drill");
+    const auto state = stateOf(p);
+    nefes::NefesProcessor q;
+    load(q, state);
+    expect(q.isAdvancedView(), "the view survives saving and loading");
+
+    load(q, asWrittenByOldVersion(state));
+    bool same = q.currentStyleId() == "drill";
+    for (const auto& i : nefes::kParams)
+        same = same && juce::approximatelyEqual(p.parameters().getRawParameterValue(i.key)->load(), q.parameters().getRawParameterValue(i.key)->load());
+    expect(!q.isAdvancedView() && !q.isKeyGuessSettled() && same, "a 0.1 project opens in the simple view with all its values");
+}
+
+void checkKeyGuess()
+{
+    const auto choice = [](nefes::NefesProcessor& p, const char* key) { return juce::roundToInt(p.parameters().getRawParameterValue(key)->load()); };
+    nefes::NefesProcessor p;
+    p.applyStyle("lofi");
+    p.undo();
+    p.applyKeyGuess({9, 2, 0.9f, true});
+    expect(choice(p, "tuneKey") == 9 && choice(p, "tuneScale") == 2 && p.isKeyGuessSettled(), "a used guess sets key and scale");
+    expect(p.canUndo(), "using a guess can be undone");
+    p.undo();
+    expect(choice(p, "tuneKey") == 0 && choice(p, "tuneScale") == 0 && !p.canUndo(), "in one step");
+    expect(p.isKeyGuessSettled(), "and is not offered again after that");
+    nefes::NefesProcessor q;
+    load(q, stateOf(p));
+    expect(q.isKeyGuessSettled(), "nor after loading the project");
+}
+
 int checkSession()
 {
-    int failures = 0;
-    const auto expect = [&](bool ok, const char* what) {
-        std::cout << (ok ? "ok    " : "FAIL  ") << what << '\n';
-        if (!ok) ++failures;
-    };
     const auto drive = [](nefes::NefesProcessor& p) { return p.parameters().getRawParameterValue("satDrive")->load(); };
     const auto setDrive = [](nefes::NefesProcessor& p, float v) {
         auto* parameter = p.parameters().getParameter("satDrive");
@@ -139,12 +209,10 @@ int checkSession()
     p.toggleSlot();
     expect(!p.isSlotB() && p.currentStyleId() == "lofi" && near(drive(p), 77.0f), "A is untouched by changes in B");
 
-    juce::MemoryBlock state;
-    p.getStateInformation(state);
     nefes::NefesProcessor q;
     q.applyStyle("ballad");
     q.toggleSlot();
-    q.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    load(q, stateOf(p));
     expect(!q.isSlotB() && !q.canUndo() && q.currentStyleId() == "lofi" && near(drive(q), 77.0f) && q.isStyleEdited(),
            "a loaded project replaces everything");
     q.toggleSlot();
@@ -153,6 +221,8 @@ int checkSession()
     const auto before = p.ask("zxcv qwer");
     expect(!before.understood && near(drive(p), 77.0f), "a request it cannot read changes nothing");
     expect(p.getTailLengthSeconds() > 1.0 && p.getTailLengthSeconds() <= 60.0, "tail length is sensible");
+    checkView();
+    checkKeyGuess();
     return failures == 0 ? 0 : 1;
 }
 
@@ -165,6 +235,37 @@ void collect(juce::Component& root, std::vector<T*>& found)
     }
 }
 
+// The real plugin with a key guess that the photographer decides.
+class StagedBridge final : public nefes::UiBridge {
+public:
+    explicit StagedBridge(nefes::NefesProcessor& p) : p_(p) {}
+    nefes::KeyGuess guess;
+
+    juce::AudioProcessorValueTreeState& parameters() override { return p_.parameters(); }
+    nefes::Meters meters() const override { return p_.meters(); }
+    nefes::KeyGuess keyGuess() const override { return guess; }
+    bool isKeyGuessSettled() const override { return p_.isKeyGuessSettled(); }
+    void applyKeyGuess(const nefes::KeyGuess& g) override { p_.applyKeyGuess(g); }
+    void dismissKeyGuess() override { p_.dismissKeyGuess(); }
+    nefes::AssistResult ask(const juce::String& text) override { return p_.ask(text); }
+    void applyStyle(const juce::String& id) override { p_.applyStyle(id); }
+    juce::String currentStyleId() const override { return p_.currentStyleId(); }
+    bool isStyleEdited() const override { return p_.isStyleEdited(); }
+    juce::String lastMessage() const override { return p_.lastMessage(); }
+    bool canUndo() const override { return p_.canUndo(); }
+    void undo() override { p_.undo(); }
+    bool isSlotB() const override { return p_.isSlotB(); }
+    void toggleSlot() override { p_.toggleSlot(); }
+    bool isAdvancedView() const override { return p_.isAdvancedView(); }
+    void setAdvancedView(bool a) override { p_.setAdvancedView(a); }
+    void startListening() override { p_.startListening(); }
+    nefes::ListenState listenState() const override { return p_.listenState(); }
+    float listenProgress() const override { return p_.listenProgress(); }
+
+private:
+    nefes::NefesProcessor& p_;
+};
+
 // Plays the file in real time and walks through the states worth looking at.
 class Photographer : private juce::Timer {
 public:
@@ -173,14 +274,32 @@ public:
         folder_.createDirectory();
         processor_.setPlayConfigDetails(2, 2, audio_.rate, kBlock);
         processor_.prepareToPlay(audio_.rate, kBlock);
-        editor_.reset(processor_.createEditor());
-        editor_->setVisible(true);
-        editor_->addToDesktop(0);
+        openEditor();
         startTimerHz(30);
     }
 
 private:
     struct Step { int frames; const char* name; std::function<void()> then; };
+
+    void openEditor()
+    {
+        editor_ = std::make_unique<nefes::NefesEditor>(processor_, bridge_);
+        editor_->setVisible(true);
+        editor_->addToDesktop(0);
+    }
+
+    // As in a host that never changes its window.
+    void moveIntoFixedHost()
+    {
+        editor_ = nullptr;
+        processor_.setAdvancedView(false);
+        editor_ = std::make_unique<nefes::NefesEditor>(processor_, bridge_);
+        host_.setSize(editor_->getWidth(), editor_->getHeight());
+        host_.addAndMakeVisible(*editor_);
+        host_.setVisible(true);
+        host_.addToDesktop(0);
+        processor_.setAdvancedView(true);
+    }
 
     void timerCallback() override
     {
@@ -197,14 +316,14 @@ private:
         frame_ = 0;
         if (++step_ == steps_.size()) {
             stopTimer();
-            editor_ = nullptr;
             juce::MessageManager::getInstance()->stopDispatchLoop();
         }
     }
 
     void shoot(const juce::String& name)
     {
-        const auto image = editor_->createComponentSnapshot(editor_->getLocalBounds());
+        juce::Component& subject = editor_->getParentComponent() != nullptr ? host_ : static_cast<juce::Component&>(*editor_);
+        const auto image = subject.createComponentSnapshot(subject.getLocalBounds());
         const auto file = folder_.getChildFile(name + ".png");
         file.deleteFile();
         juce::FileOutputStream stream(file);
@@ -212,24 +331,61 @@ private:
             std::cerr << "Cannot write " << file.getFullPathName() << '\n';
     }
 
+    template <typename T>
+    std::vector<T*> visible()
+    {
+        std::vector<T*> all, shown;
+        collect(*editor_, all);
+        for (auto* c : all) if (c->isShowing()) shown.push_back(c);
+        return shown;
+    }
+
     // Types into the prompt and presses Enter, as a person does.
     void type(const char* text)
     {
-        std::vector<juce::TextEditor*> fields;
-        collect(*editor_, fields);
+        const auto fields = visible<juce::TextEditor>();
         if (fields.empty()) return;
         fields.front()->setText(juce::String::fromUTF8(text), true);
         if (fields.front()->onReturnKey) fields.front()->onReturnKey();
     }
 
-    void selectModule(std::size_t index)
+    void click(const char* title)
     {
-        std::vector<nefes::ui::ModuleCell*> cells;
-        collect(*editor_, cells);
-        if (index >= cells.size()) return;
-        for (auto* child : cells[index]->getChildren())
-            if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && dynamic_cast<nefes::ui::Toggle*>(child) == nullptr)
-                button->triggerClick();
+        for (auto* b : visible<juce::Button>())
+            if (b->getTitle() == juce::String::fromUTF8(title)) { b->triggerClick(); return; }
+        std::cerr << "No button " << title << '\n';
+    }
+
+    // A key press on the control with this title.
+    template <typename T>
+    void press(const char* title, int key)
+    {
+        for (auto* c : visible<T>())
+            if (c->getTitle() == juce::String::fromUTF8(title)) { c->keyPressed(juce::KeyPress(key)); return; }
+        std::cerr << "No control " << title << '\n';
+    }
+
+    // Walks through the controls as Tab does; each needs a name and an explanation.
+    void auditKeyboard()
+    {
+        auto* view = visible<nefes::ui::MainView>().front();
+        for (auto* c : view->createKeyboardFocusTraverser()->getAllComponents(view)) {
+            if (!c->isShowing() || !c->getWantsKeyboardFocus()) continue;
+            auto* tip = dynamic_cast<juce::TooltipClient*>(c);
+            const bool explained = c->getHelpText().isNotEmpty() || (tip != nullptr && tip->getTooltip().isNotEmpty()) || dynamic_cast<juce::ListBox*>(c) != nullptr;
+            std::cout << (c->getTitle().isNotEmpty() && explained ? "tab   " : "FAIL  ") << c->getTitle() << "  " << c->getWidth() << " x " << c->getHeight() << '\n';
+        }
+    }
+
+    // Shows the focus ring on this control, as after pressing Tab.
+    template <typename T>
+    void focus(const char* title)
+    {
+        std::vector<nefes::ui::Canvas*> canvas;
+        collect(*editor_, canvas);
+        canvas.front()->keyPressed(juce::KeyPress(juce::KeyPress::tabKey));
+        for (auto* c : visible<T>())
+            if (c->getTitle() == juce::String::fromUTF8(title)) c->grabKeyboardFocus();
     }
 
     void set(const char* key, float value)
@@ -240,28 +396,49 @@ private:
 
     void size(double scale)
     {
-        using nefes::ui::MainView;
-        editor_->setSize(juce::roundToInt(MainView::kDesignWidth * scale), juce::roundToInt(MainView::kDesignHeight * scale));
+        const auto design = nefes::ui::MainView::designSize(processor_.isAdvancedView());
+        editor_->setSize(juce::roundToInt(design.x * scale), juce::roundToInt(design.y * scale));
+    }
+
+    // The staged guess is unknown to the processor, which would settle it by itself.
+    void ask(const char* text)
+    {
+        processor_.ask(juce::String::fromUTF8(text));
+        processor_.dismissKeyGuess();
     }
 
     Audio audio_;
     juce::File folder_;
     nefes::NefesProcessor processor_;
+    StagedBridge bridge_ {processor_};
+    juce::Component host_;
     std::unique_ptr<juce::AudioProcessorEditor> editor_;
     int position_ = 0, frame_ = 0;
     std::size_t step_ = 0;
     bool playing_ = false;
     std::vector<Step> steps_ {
-        {20, "1-empty", [this] { playing_ = true; processor_.applyStyle("melodic-rap"); }},
-        {90, "2-style-needs-key", [this] { processor_.ask(juce::String::fromUTF8("bana travis scott gibi vokal yap, C# minör")); }},
-        {180, "3-singing", [this] { processor_.ask(juce::String::fromUTF8("biraz daha karanlık, reverb artsın")); }},
-        {60, "4-edited", [this] { type("asdf qwerty"); }},
-        {20, "5-not-understood", [this] { processor_.startListening(); }},
-        {60, "6-listening", [this] { selectModule(4); set("satDrive", 50.0f); }},
-        {60, "9-saturation", [this] { selectModule(3); set("compThreshold", -32.0f); }},
-        {60, "10-compressor", [this] { size(0.7); }},
-        {15, "7-small", [this] { size(1.5); }},
-        {15, "8-large", [] {}},
+        {20, "s01-idle", [this] { auditKeyboard(); playing_ = true; processor_.applyStyle("melodic-rap"); }},
+        {90, "s02-style-chosen", [] {}},
+        {100, "s03-asks-for-key", [this] { focus<nefes::ui::Knob>("Doygunluk"); bridge_.guess = {9, 2, 0.9f, true}; }},
+        {60, "s04-key-offered", [this] { click("Kullan"); }},
+        {180, "s05-key-used", [this] { ask("bana travis scott gibi vokal yap, C# minör"); }},
+        {60, "s06-long-reply", [this] { for (auto* k : {"delayOn", "satOn", "eqOn", "reverbOn"}) set(k, 0.0f); }},
+        {20, "s07-modules-off", [this] { press<nefes::ui::Knob>("Reverb", juce::KeyPress::upKey); }},
+        {20, "s08-dial-woke-reverb", [this] { set("satOn", 1); set("eqOn", 1); set("delayOn", 1); set("tuneOn", 0); processor_.startListening(); }},
+        {60, "s09-listening-tune-off", [this] { type("asdf qwerty"); }},
+        {8, "s10-not-understood", [] {}},
+        {260, "s10b-measured", [this] { set("tuneOn", 1); processor_.applyStyle("melodic-rap"); set("tuneScale", 4); set("tuneKey", 1); set("eqAirGain", -12); set("tuneSpeed", 400); }},
+        {30, "s11-longest-texts", [this] { press<nefes::ui::MenuChoice>("Şarkının tonu", juce::KeyPress::returnKey); }},
+        {3, "s12-key-menu", [this] { juce::PopupMenu::dismissAllActiveMenus(); size(0.7); }},
+        {15, "s13-small", [this] { size(2.0); }},
+        {15, "s14-large", [this] { size(1.0); ask("bana travis scott gibi vokal yap, C# minör"); click("Görünüm"); }},
+        {150, "a01-advanced", [this] { auditKeyboard(); click("Reverb ayrıntıları"); set("tuneScale", 0); }},
+        {20, "a02-asks-for-key", [this] { set("tuneScale", 2); size(0.7); }},
+        {15, "a03-small", [this] { size(2.0); }},
+        {15, "a04-large", [this] { size(0.8); click("Görünüm"); }},
+        {30, "s15-back-at-80", [this] { moveIntoFixedHost(); }},
+        {40, "f01-host-keeps-its-window", [this] { processor_.setAdvancedView(false); }},
+        {40, "f02-and-back", [] {}},
     };
 };
 }
@@ -282,6 +459,6 @@ int main(int argc, char* argv[])
         juce::MessageManager::getInstance()->runDispatchLoop();
         return 0;
     }
-    std::cerr << "nefes_render render in.wav out.wav [\"request\"]\nnefes_render shots in.wav out-dir\n";
+    std::cerr << "nefes_render render in.wav out.wav [\"request\"]\nnefes_render shots in.wav out-dir\nnefes_render check\n";
     return 1;
 }

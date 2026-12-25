@@ -10,6 +10,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <functional>
 #include <memory>
 
 namespace nefes::ui {
@@ -20,6 +21,10 @@ public:
 
     // A dimmed knob belongs to a switched-off module. It still works.
     void setDimmed(bool);
+
+    // Other words for the same parameter. Turning the knob while it is dimmed calls `turnOn` first,
+    // and until then it reads "Kapalı" instead of its value.
+    void setSimple(const ControlText&, std::function<void()> turnOn);
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -45,13 +50,16 @@ private:
     void resetToDefault();
     void openEditor();
     void closeEditor(bool accept);
+    void wakeModule();
+    juce::String valueText() const;
     float proportion() const { return parameter_.convertTo0to1(value_); }
 
     juce::RangedAudioParameter& parameter_;
     const ParamId id_;
     const juce::Colour colour_;
     const bool hero_;
-    const ControlText text_;
+    ControlText text_;
+    std::function<void()> turnOn_;
 
     float value_ = 0.0f;
     float dragProportion_ = 0.0f;

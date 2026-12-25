@@ -31,7 +31,8 @@ inline const juce::Colour alarm     {0xffff6464};
 }
 
 namespace size {
-inline constexpr int designWidth = 1040, designHeight = 660;
+inline constexpr int simpleWidth = 840, simpleHeight = 590;
+inline constexpr int advancedWidth = 1088, advancedHeight = 660;
 inline constexpr int margin = 12;
 inline constexpr float corner = 4.0f;
 

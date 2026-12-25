@@ -73,8 +73,9 @@ void PitchDisplay::refresh(const Meters& m, const Setup& setup)
     history_[static_cast<std::size_t>(oldest)] = p;
     newest_ = oldest;
 
-    const int target = p.sung > 0.0f && setup.tuneOn && m.targetHz > 0.0f
+    int target = p.sung > 0.0f && setup.tuneOn && m.targetHz > 0.0f
         ? juce::roundToInt(hzToNote(m.targetHz, setup.referenceHz) - setup.transpose) : -1;
+    if (target >= 0 && ! isInScale(setup.key, setup.scale, target)) target = -1;   // still gliding: no lane to light up
     const bool targetChanged = target != targetNote_;
     targetNote_ = target;
 
@@ -209,7 +210,7 @@ void PitchDisplay::paintLegend(juce::Graphics& g) const
     const auto& now = at(0);
     if (! (now.sung > 0.0f)) return;
     juce::String text = noteName(juce::roundToInt(now.sung));
-    if (now.corrected > 0.0f) {
+    if (now.corrected > 0.0f && showsCents_) {
         const int cents = juce::roundToInt((now.corrected - now.sung) * 100.0f);
         text << "   " << (cents > 0 ? "+" : "") << cents << " cent";
     }

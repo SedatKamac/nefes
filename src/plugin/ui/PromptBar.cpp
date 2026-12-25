@@ -22,34 +22,15 @@ constexpr std::array<const char*, 6> kExamples {
 
 } // namespace
 
-SlotSwitch::SlotSwitch() : juce::Button("A/B")
-{
-    setTitle(tr("A/B karşılaştırma"));
-    setTooltip(tr("İki ayrı ayar arasında geçiş yapar; hangisinin daha iyi olduğunu kulağınla karşılaştır."));
-}
-
-void SlotSwitch::paintButton(juce::Graphics& g, bool over, bool)
-{
-    g.setColour(over ? colour::hover : colour::raised);
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), size::corner);
-    const int half = getWidth() / 2;
-    for (int i = 0; i < 2; ++i) {
-        const juce::Rectangle<int> cell(i * half, 0, half, getHeight());
-        const bool current = (i == 1) == getToggleState();
-        if (current) {
-            g.setColour(colour::saffron);
-            g.fillRoundedRectangle(cell.toFloat().reduced(3.0f), size::corner - 1.0f);
-        }
-        drawText(g, i == 0 ? "A" : "B", cell, current ? colour::ink : colour::text, size::section, juce::Justification::centred, current);
-    }
-    if (showsFocus(*this)) drawFocusRing(g, getLocalBounds().toFloat());
-}
-
 PromptBar::PromptBar(UiBridge& bridge)
     : bridge_(bridge),
       apply_(tr("Uygula"), tr("Yazdığını ayarlara çevirir. Enter da aynı işi yapar."), ActionButton::Style::primary),
-      undo_(tr("Geri al"), tr("Son metin isteğini veya stil değişimini geri alır."), ActionButton::Style::plain),
-      listen_(tr("Sesimi dinle"), tr("Birkaç saniye şarkı söyle; giriş seviyesi ve gate senin sesine göre ayarlansın."), ActionButton::Style::plain)
+      undo_(tr("Geri al"), tr("Son metin isteğini, stil veya ton değişimini geri alır."), ActionButton::Style::plain),
+      slot_("A", "B", tr("A/B karşılaştırma"),
+            tr("İki ayrı ayar arasında geçiş yapar; hangisinin daha iyi olduğunu kulağınla karşılaştır."), PairSwitch::Weight::choice),
+      listen_(tr("Sesimi dinle"), tr("Birkaç saniye şarkı söyle; giriş seviyesi ve gate senin sesine göre ayarlansın."), ActionButton::Style::plain),
+      view_(tr("Basit"), tr("Gelişmiş"), tr("Görünüm"),
+            tr("Basit görünümde en çok işe yarayan ayarlar var, Gelişmiş hepsini gösterir. Ses değişmez."), PairSwitch::Weight::quiet)
 {
     input_.setTitle(tr("Nasıl bir ses istiyorsun?"));
     input_.setHelpText(tr("İstediğin sesi yaz ve Enter'a bas."));
@@ -72,16 +53,17 @@ PromptBar::PromptBar(UiBridge& bridge)
         say(tr("Son değişiklik geri alındı."), Tone::reply);
     };
     slot_.onClick = [this] { bridge_.toggleSlot(); };
+    view_.onClick = [this] { bridge_.setAdvancedView(! bridge_.isAdvancedView()); };
     listen_.onClick = [this] {
         if (bridge_.listenState() != ListenState::listening) bridge_.startListening();
     };
 
-    for (auto* c : std::initializer_list<juce::Component*> {&input_, &apply_, &undo_, &slot_, &listen_}) addAndMakeVisible(*c);
+    for (auto* c : std::initializer_list<juce::Component*> {&input_, &apply_, &undo_, &slot_, &listen_, &view_}) addAndMakeVisible(*c);
 
     rotatePlaceholder();
     lastMessage_ = bridge_.lastMessage();
     if (lastMessage_.isNotEmpty()) say(lastMessage_, Tone::reply);
-    else say(tr("İstediğin sesi yaz: tarz, his, ton veya \"biraz daha koyu\" gibi bir düzeltme."), Tone::hint);
+    else say(tr("Bir stil seç ya da istediğin sesi yaz: tarz, his, ton veya \"biraz daha koyu\" gibi bir düzeltme."), Tone::hint);
 }
 
 void PromptBar::rotatePlaceholder()
@@ -149,6 +131,7 @@ void PromptBar::refresh()
 
     undo_.setEnabled(bridge_.canUndo());
     slot_.setToggleState(bridge_.isSlotB(), juce::dontSendNotification);
+    view_.setToggleState(bridge_.isAdvancedView(), juce::dontSendNotification);
 }
 
 void PromptBar::paint(juce::Graphics& g)
@@ -182,21 +165,39 @@ void PromptBar::paintReply(juce::Graphics& g, juce::Rectangle<int> area) const
     s.draw(g, area.toFloat());
 }
 
+void PromptBar::setLayout(Layout l)
+{
+    layout_ = l;
+    resized();
+}
+
+int PromptBar::heightOf(Layout l) { return l == Layout::oneRow ? 88 : 140; }
+
 void PromptBar::resized()
 {
+    constexpr int kWideGap = 14, kSmallGap = 8, kViewWidth = 152;
+    const bool oneRow = layout_ == Layout::oneRow;
     auto area = getLocalBounds().reduced(size::margin, 0).withTrimmedTop(10);
     auto top = area.removeFromTop(kInputHeight);
     top.removeFromLeft(kWordmarkWidth);
-    listen_.setBounds(top.removeFromRight(116).reduced(0, 3));
-    top.removeFromRight(8);
-    slot_.setBounds(top.removeFromRight(68).reduced(0, 3));
-    top.removeFromRight(8);
-    undo_.setBounds(top.removeFromRight(72).reduced(0, 3));
-    top.removeFromRight(14);
-    apply_.setBounds(top.removeFromRight(86));
-    top.removeFromRight(6);
-    input_.setBounds(top);
-    replyArea_ = area.withTrimmedLeft(kWordmarkWidth);
+    const auto place = [&top](juce::Component& c, int width, int gap) {
+        c.setBounds(top.removeFromRight(width).reduced(0, 1));
+        top.removeFromRight(gap);
+    };
+    place(view_, kViewWidth, kWideGap);
+    place(listen_, 116, kSmallGap);
+    place(slot_, 76, kSmallGap);
+    place(undo_, 76, kWideGap);
+
+    auto row = top;
+    if (! oneRow) {
+        area.removeFromTop(kSmallGap);
+        row = area.removeFromTop(kInputHeight + 2);
+    }
+    apply_.setBounds(row.removeFromRight(oneRow ? 86 : 116));
+    row.removeFromRight(6);
+    input_.setBounds(row);
+    replyArea_ = area.withTrimmedLeft(oneRow ? kWordmarkWidth : 0);
 }
 
 } // namespace nefes::ui

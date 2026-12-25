@@ -26,4 +26,13 @@ private:
     bool attention_ = false;
 };
 
+// The same choice as a menu, for the simple view.
+class KeyMenu : public MenuChoice {
+public:
+    explicit KeyMenu(juce::AudioProcessorValueTreeState&);
+
+private:
+    juce::String menuLabel(int) const override;
+};
+
 } // namespace nefes::ui

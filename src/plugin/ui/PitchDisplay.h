@@ -24,6 +24,7 @@ public:
 
     PitchDisplay();
 
+    void hideCents() { showsCents_ = false; }     // for people who do not think in cents
     void refresh(const Meters&, const Setup&);   // once per UI frame
 
     void paint(juce::Graphics&) override;
@@ -52,6 +53,7 @@ private:
     float centre_ = 57.0f;                        // note in the middle of the display
     float goal_ = 57.0f;
     int targetNote_ = -1;
+    bool showsCents_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PitchDisplay)
 };

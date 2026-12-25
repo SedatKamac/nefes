@@ -1,6 +1,6 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The text prompt with its reply, undo, A/B and "listen to my voice".
+// The text prompt with its reply, undo, A/B, "listen to my voice" and the change between the views.
 #pragma once
 
 #include "Buttons.h"
@@ -9,18 +9,13 @@
 
 namespace nefes::ui {
 
-// A | B, the active one filled.
-class SlotSwitch : public juce::Button {
-public:
-    SlotSwitch();
-
-private:
-    void paintButton(juce::Graphics&, bool over, bool down) override;
-};
-
 class PromptBar : public juce::Component {
 public:
     explicit PromptBar(UiBridge&);
+
+    enum class Layout { oneRow, twoRows };
+    void setLayout(Layout);
+    static int heightOf(Layout);
 
     void refresh();   // once per UI frame
 
@@ -39,8 +34,10 @@ private:
     UiBridge& bridge_;
     juce::TextEditor input_;
     ActionButton apply_, undo_;
-    SlotSwitch slot_;
+    PairSwitch slot_;
     ActionButton listen_;
+    PairSwitch view_;
+    Layout layout_ = Layout::oneRow;
 
     juce::Rectangle<int> replyArea_;
     juce::String reply_, lastMessage_;

@@ -14,7 +14,8 @@ constexpr std::size_t kMaxUndo = 50;
 constexpr int kListenPollMs = 100;
 constexpr double kMaxTailSeconds = 60.0;
 const juce::Identifier kStateTag {"NefesState"}, kBaseTag {"StyleValues"},
-                       kSlotTag {"Slot"}, kOtherSlotTag {"OtherSlot"}, kSlotBProp {"slotB"};
+                       kSlotTag {"Slot"}, kOtherSlotTag {"OtherSlot"}, kSlotBProp {"slotB"},
+                       kAdvancedProp {"advancedView"}, kKeySettledProp {"keyGuessSettled"};
 const juce::Identifier kStyleProp {"styleId"}, kMessageProp {"message"};
 
 juce::String utf8(const std::string& s) { return juce::String::fromUTF8(s.data(), static_cast<int>(s.size())); }
@@ -229,6 +230,32 @@ void NefesProcessor::pushUndo()
     undo_.push_back(std::move(now));
 }
 
+// Tells the host that there is something to save although no parameter moved.
+void NefesProcessor::markProjectChanged() { updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true)); }
+
+void NefesProcessor::setAdvancedView(bool advanced)
+{
+    if (advancedView_.exchange(advanced) != advanced) markProjectChanged();
+}
+
+void NefesProcessor::dismissKeyGuess()
+{
+    if (!keyGuessSettled_.exchange(true)) markProjectChanged();
+}
+
+void NefesProcessor::applyKeyGuess(const KeyGuess& guess)
+{
+    pushUndo();
+    const ParamValues values = currentValues().with(P::tuneKey, static_cast<float>(guess.key))
+                                              .with(P::tuneScale, static_cast<float>(guess.scale));
+    {
+        const juce::ScopedLock lock(stateLock_);
+        message_ = juce::String::fromUTF8("Şarkının tonu değişti. Eskisi daha iyiyse Geri al.");
+    }
+    writeParameters(values);
+    dismissKeyGuess();
+}
+
 AssistResult NefesProcessor::ask(const juce::String& text)
 {
     VocalAnalysis analysis;
@@ -236,7 +263,8 @@ AssistResult NefesProcessor::ask(const juce::String& text)
         const juce::ScopedLock lock(stateLock_);
         analysis = analysis_;
     }
-    AssistResult result = interpret(text.toStdString(), currentValues(), analysis);
+    const ParamValues before = currentValues();
+    AssistResult result = interpret(text.toStdString(), before, analysis);
     if (!result.understood) {
         const juce::ScopedLock lock(stateLock_);
         message_ = utf8(result.messageTr);
@@ -253,6 +281,9 @@ AssistResult NefesProcessor::ask(const juce::String& text)
         }
     }
     writeParameters(result.values);
+    const bool choseKey = result.values.index(P::tuneKey) != before.index(P::tuneKey)
+                       || result.values.index(P::tuneScale) != before.index(P::tuneScale);
+    if (choseKey && keyGuess().ready) dismissKeyGuess();
     return result;
 }
 
@@ -394,6 +425,8 @@ void NefesProcessor::getStateInformation(juce::MemoryBlock& destination)
     {
         const juce::ScopedLock lock(stateLock_);
         state.setProperty(kSlotBProp, slotB_.load(), nullptr);
+        state.setProperty(kAdvancedProp, advancedView_.load(), nullptr);
+        state.setProperty(kKeySettledProp, keyGuessSettled_.load(), nullptr);
         if (otherSlotUsed_) state.appendChild(toTree(kOtherSlotTag, otherSlot_), nullptr);
     }
     if (const auto xml = state.createXml()) copyXmlToBinary(*xml, destination);
@@ -415,13 +448,15 @@ void NefesProcessor::setStateInformation(const void* data, int size)
     message_ = loaded.message;
     styleValues_ = loaded.styleValues;
     slotB_ = static_cast<bool>(state.getProperty(kSlotBProp, false));
+    advancedView_ = static_cast<bool>(state.getProperty(kAdvancedProp, false));   // 0.1 did not have it: simple
+    keyGuessSettled_ = static_cast<bool>(state.getProperty(kKeySettledProp, false));
     otherSlotUsed_ = other.isValid();
     otherSlot_ = otherSlotUsed_ ? fromTree(other) : Snapshot();
     undo_.clear();
     otherUndo_.clear();
 }
 
-juce::AudioProcessorEditor* NefesProcessor::createEditor() { return new NefesEditor(*this); }
+juce::AudioProcessorEditor* NefesProcessor::createEditor() { return new NefesEditor(*this, *this); }
 
 } // namespace nefes
 

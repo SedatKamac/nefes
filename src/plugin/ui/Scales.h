@@ -1,6 +1,6 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Which notes belong to a key and scale, for drawing only.
+// Which notes belong to a key and scale, for drawing and for comparing keys.
 #pragma once
 
 #include <array>
@@ -25,6 +25,22 @@ constexpr bool isInScale(int key, int scale, int midiNote)
 
 static_assert(isInScale(0, kMajor, 64) && ! isInScale(0, kMajor, 61), "C major has E, not C#");
 static_assert(isInScale(9, kMinor, 60) && ! isInScale(9, kMinor, 61), "A minor has C, not C#");
+
+// The major key with the same notes. Harmonic and pentatonic scales count as the plain scale on their root,
+// because a singer who chose one of them already knows the key. Order of kScaleNames; not for Chromatic.
+constexpr int relativeMajor(int key, int scale)
+{
+    constexpr std::array<int, 8> toMajor {0, 0, 3, 3, 0, 3, 10, 8};
+    return (key + toMajor[static_cast<std::size_t>(scale)]) % 12;
+}
+
+constexpr bool isSameKey(int keyA, int scaleA, int keyB, int scaleB)
+{
+    return scaleA != kChromatic && scaleB != kChromatic && relativeMajor(keyA, scaleA) == relativeMajor(keyB, scaleB);
+}
+
+static_assert(isSameKey(9, kMinor, 0, kMajor) && ! isSameKey(9, kMinor, 9, kMajor), "A minor and C major share their notes");
+static_assert(isSameKey(2, 6, 0, kMajor) && isSameKey(4, 7, 0, kMajor), "so do D Dorian and E Phrygian");
 
 constexpr bool isSharp(int midiNote) { return ! isInScale(0, kMajor, midiNote); }
 

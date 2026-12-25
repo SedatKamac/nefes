@@ -26,7 +26,7 @@ public:
     explicit ValueInterface(Knob& k) : knob_(k) {}
     bool isReadOnly() const override { return false; }
     double getCurrentValue() const override { return static_cast<double>(knob_.value_); }
-    juce::String getCurrentValueAsString() const override { return formatValue(knob_.id_, knob_.value_); }
+    juce::String getCurrentValueAsString() const override { return knob_.valueText(); }
     void setValue(double v) override { knob_.setValue(static_cast<float>(v)); }
     void setValueAsString(const juce::String& s) override
     {
@@ -62,6 +62,27 @@ void Knob::setDimmed(bool dimmed)
     repaint();
 }
 
+void Knob::setSimple(const ControlText& text, std::function<void()> turnOn)
+{
+    text_ = text;
+    turnOn_ = std::move(turnOn);
+    setTitle(text_.title);
+    setHelpText(text_.tip);
+    setTooltip(text_.tip);
+    repaint();
+}
+
+// Only gestures of the user come here, never automation or a style.
+void Knob::wakeModule()
+{
+    if (dimmed_ && turnOn_) turnOn_();
+}
+
+juce::String Knob::valueText() const
+{
+    return dimmed_ && turnOn_ ? tr("Kapalı") : formatValue(id_, value_);
+}
+
 void Knob::onParameter(float value)
 {
     value_ = value;
@@ -70,7 +91,11 @@ void Knob::onParameter(float value)
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
 }
 
-void Knob::setValue(float value) { attachment_.setValueAsCompleteGesture(value); }
+void Knob::setValue(float value)
+{
+    wakeModule();
+    attachment_.setValueAsCompleteGesture(value);
+}
 
 void Knob::setProportion(float p) { setValue(parameter_.convertFrom0to1(juce::jlimit(0.0f, 1.0f, p))); }
 
@@ -121,7 +146,7 @@ void Knob::paint(juce::Graphics& g)
     drawText(g, text_.label, labelArea_, grey ? colour::soft : colour::text, hero_ ? size::section : size::label,
              juce::Justification::centred, hero_);
     if (editor_ == nullptr || ! editor_->isVisible())
-        drawText(g, formatValue(id_, value_), valueArea_, grey ? colour::soft : (hovered_ ? colour::text : colour::soft),
+        drawText(g, valueText(), valueArea_, grey ? colour::soft : (hovered_ ? colour::text : colour::soft),
                  hero_ ? size::section : size::label, juce::Justification::centred);
 
     if (showsFocus(*this)) drawFocusRing(g, getLocalBounds().toFloat());
@@ -148,6 +173,7 @@ void Knob::mouseDrag(const juce::MouseEvent& e)
         dragProportion_ + static_cast<float>(lastDragY_ - e.y) * scale / kDragPixelsForFullRange);
     lastDragY_ = e.y;
 
+    wakeModule();
     float value = parameter_.convertFrom0to1(dragProportion_);
     // Whole semitones are what people want from Transpose; Shift gives the steps between.
     if (id_ == ParamId::tuneTranspose && ! e.mods.isShiftDown()) value = std::round(value);

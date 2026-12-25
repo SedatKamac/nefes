@@ -50,6 +50,9 @@ public:
     juce::AudioProcessorValueTreeState& parameters() override { return apvts_; }
     Meters meters() const override;
     KeyGuess keyGuess() const override { return chain_.tuner().keyGuess(); }
+    bool isKeyGuessSettled() const override { return keyGuessSettled_; }
+    void applyKeyGuess(const KeyGuess&) override;
+    void dismissKeyGuess() override;
     AssistResult ask(const juce::String& text) override;
     void applyStyle(const juce::String& styleId) override;
     juce::String currentStyleId() const override;
@@ -59,6 +62,8 @@ public:
     void undo() override;
     bool isSlotB() const override { return slotB_; }
     void toggleSlot() override;
+    bool isAdvancedView() const override { return advancedView_; }
+    void setAdvancedView(bool) override;
     void startListening() override;
     ListenState listenState() const override;
     float listenProgress() const override { return chain_.analyzer().progress(); }
@@ -78,6 +83,7 @@ private:
     Snapshot capture() const;
     void restore(const Snapshot&);
     void pushUndo();
+    void markProjectChanged();
     void writeParameters(const ParamValues&);
     void prepareChain();
     void process(juce::AudioBuffer<float>&, bool bypassed) noexcept;
@@ -103,6 +109,7 @@ private:
     Snapshot otherSlot_;
     std::atomic<bool> slotB_ {false};
     bool otherSlotUsed_ = false;
+    std::atomic<bool> advancedView_ {false}, keyGuessSettled_ {false};   // of the project, not of a setting
     VocalAnalysis analysis_ {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NefesProcessor)

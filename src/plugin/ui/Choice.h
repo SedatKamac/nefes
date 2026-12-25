@@ -20,6 +20,7 @@ public:
 
     int index() const { return index_; }
     void select(int index);
+    std::function<void()> onUserChange;   // after a choice made here, not after automation
 
     bool keyPressed(const juce::KeyPress&) override;
     void focusGained(FocusChangeType) override { repaint(); }
@@ -30,6 +31,7 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 protected:
+    virtual juce::String menuLabel(int i) const { return labels_[i]; }
     virtual void activate() {}                                      // Enter
     virtual int itemAt(juce::Point<int>) const { return 0; }        // -1 outside every item
 

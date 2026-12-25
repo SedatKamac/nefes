@@ -3,6 +3,19 @@
 
 namespace nefes::ui {
 
+void drawSwitch(juce::Graphics& g, juce::Rectangle<int> area, bool on, bool over, juce::Colour onColour)
+{
+    const auto slot = area.toFloat().withSizeKeepingCentre(36.0f, 20.0f);
+    g.setColour(on ? onColour : (over ? colour::hover : colour::raised));
+    g.fillRoundedRectangle(slot, 10.0f);
+    if (! on) {
+        g.setColour(colour::soft);
+        g.drawRoundedRectangle(slot.reduced(0.75f), 9.25f, 1.5f);
+    }
+    g.setColour(on ? colour::ink : colour::soft);
+    g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({on ? slot.getRight() - 10.0f : slot.getX() + 10.0f, slot.getCentreY()}));
+}
+
 Toggle::Toggle(juce::AudioProcessorValueTreeState& state, ParamId id, juce::Colour onColour, Shape shape)
     : juce::Button(controlText(id).label), colour_(onColour), shape_(shape),
       attachment_(*state.getParameter(info(id).key), *this)
@@ -17,6 +30,7 @@ Toggle::Toggle(juce::AudioProcessorValueTreeState& state, ParamId id, juce::Colo
 void Toggle::paintButton(juce::Graphics& g, bool over, bool)
 {
     if (shape_ == Shape::node) paintNode(g, over);
+    else if (shape_ == Shape::plain) drawSwitch(g, getLocalBounds(), getToggleState(), over, colour_);
     else paintLabelled(g, over);
     if (showsFocus(*this)) drawFocusRing(g, getLocalBounds().toFloat());
 }
@@ -38,16 +52,8 @@ void Toggle::paintNode(juce::Graphics& g, bool over) const
 void Toggle::paintLabelled(juce::Graphics& g, bool over) const
 {
     auto area = getLocalBounds().reduced(4, 0);
-    const auto slot = area.removeFromLeft(36).toFloat().withSizeKeepingCentre(36.0f, 20.0f);
     const bool on = getToggleState();
-    g.setColour(on ? colour_ : (over ? colour::hover : colour::raised));
-    g.fillRoundedRectangle(slot, 10.0f);
-    if (! on) {
-        g.setColour(colour::soft);
-        g.drawRoundedRectangle(slot.reduced(0.75f), 9.25f, 1.5f);
-    }
-    g.setColour(on ? colour::ink : colour::soft);
-    g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({on ? slot.getRight() - 10.0f : slot.getX() + 10.0f, slot.getCentreY()}));
+    drawSwitch(g, area.removeFromLeft(36), on, over, colour_);
     drawText(g, getButtonText(), area.withTrimmedLeft(8), on ? colour::text : colour::soft, size::section,
              juce::Justification::centredLeft, true);
 }
@@ -74,7 +80,7 @@ void ActionButton::paintButton(juce::Graphics& g, bool over, bool down)
     auto ink = style_ == Style::primary ? colour::ink : colour::text;
     if (! isEnabled()) {
         fill = colour::plane;
-        ink = colour::soft.withMultipliedBrightness(0.72f);
+        ink = colour::soft.withMultipliedBrightness(0.78f);
     } else if (over || down) {
         fill = fill.brighter(down ? 0.05f : 0.14f);
     }
@@ -88,6 +94,79 @@ void ActionButton::paintButton(juce::Graphics& g, bool over, bool down)
     drawText(g, getButtonText(), getLocalBounds().reduced(6, 0), ink, size::body, juce::Justification::centred,
              style_ != Style::plain);
     if (showsFocus(*this)) drawFocusRing(g, area);
+}
+
+PairSwitch::PairSwitch(const juce::String& first, const juce::String& second, const juce::String& title,
+                       const juce::String& tip, Weight weight)
+    : juce::Button(title), names_(first, second), weight_(weight)
+{
+    setTitle(title);
+    setTooltip(tip);
+    setHelpText(tip);
+}
+
+void PairSwitch::paintButton(juce::Graphics& g, bool over, bool)
+{
+    g.setColour(over ? colour::hover : colour::raised);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), size::corner);
+    const bool isChoice = weight_ == Weight::choice;
+    const int half = getWidth() / 2;
+    for (int i = 0; i < 2; ++i) {
+        const juce::Rectangle<int> cell(i * half, 0, half, getHeight());
+        const bool current = (i == 1) == getToggleState();
+        if (current) {
+            g.setColour(isChoice ? colour::saffron : colour::track);
+            g.fillRoundedRectangle(cell.toFloat().reduced(3.0f), size::corner - 1.0f);
+        }
+        const auto ink = current ? (isChoice ? colour::ink : colour::text) : isChoice ? colour::text : colour::soft;
+        drawText(g, names_[i], cell.reduced(4, 0), ink, isChoice ? size::section : size::body,
+                 juce::Justification::centred, current);
+    }
+    if (showsFocus(*this)) drawFocusRing(g, getLocalBounds().toFloat());
+}
+
+// A screen reader hears which of the two is active.
+std::unique_ptr<juce::AccessibilityHandler> PairSwitch::createAccessibilityHandler()
+{
+    struct Value : juce::AccessibilityTextValueInterface {
+        explicit Value(PairSwitch& s) : owner(s) {}
+        bool isReadOnly() const override { return true; }
+        juce::String getCurrentValueAsString() const override { return owner.names_[owner.getToggleState() ? 1 : 0]; }
+        void setValueAsString(const juce::String&) override {}
+        PairSwitch& owner;
+    };
+    return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::button,
+        juce::AccessibilityActions()
+            .addAction(juce::AccessibilityActionType::press, [this] { triggerClick(); })
+            .addAction(juce::AccessibilityActionType::focus, [this] { grabKeyboardFocus(); }),
+        juce::AccessibilityHandler::Interfaces(std::make_unique<Value>(*this)));
+}
+
+CloseButton::CloseButton(const juce::String& title, const juce::String& tip) : juce::Button(title)
+{
+    setTitle(title);
+    setTooltip(tip);
+    setHelpText(tip);
+}
+
+void CloseButton::setInk(juce::Colour c)
+{
+    if (ink_ == c) return;
+    ink_ = c;
+    repaint();
+}
+
+void CloseButton::paintButton(juce::Graphics& g, bool over, bool)
+{
+    if (over) {
+        g.setColour(ink_.withAlpha(0.14f));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), size::corner);
+    }
+    const auto cross = getLocalBounds().toFloat().withSizeKeepingCentre(10.0f, 10.0f);
+    g.setColour(ink_);
+    g.drawLine({cross.getTopLeft(), cross.getBottomRight()}, 2.0f);
+    g.drawLine({cross.getTopRight(), cross.getBottomLeft()}, 2.0f);
+    if (showsFocus(*this)) drawFocusRing(g, getLocalBounds().toFloat());
 }
 
 } // namespace nefes::ui

@@ -4,25 +4,12 @@
 #pragma once
 
 #include "Buttons.h"
+#include "KeyNotice.h"
 #include "KeyPicker.h"
 #include "Knob.h"
 #include "PitchDisplay.h"
 
 namespace nefes::ui {
-
-// Asks for a key while autotune is on but still Chromatic.
-class KeyPrompt : public juce::Component {
-public:
-    explicit KeyPrompt(juce::AudioProcessorValueTreeState&);
-
-    void paint(juce::Graphics&) override;
-    void resized() override;
-
-    std::function<void()> onDismiss;
-
-private:
-    ActionButton major_, minor_, keep_;
-};
 
 class TunePanel : public juce::Component {
 public:
@@ -39,12 +26,11 @@ private:
     KeyPicker key_;
     MenuChoice scale_;
     PitchDisplay display_;
-    KeyPrompt prompt_;
+    KeyNotice notice_;
     Knob speed_, humanize_, amount_, transpose_, formant_, reference_;
     MenuChoice range_;
     SegmentChoice latency_;
     juce::Rectangle<int> rangeLabel_, latencyLabel_;
-    bool chromaticAccepted_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TunePanel)
 };

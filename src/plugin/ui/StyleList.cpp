@@ -4,7 +4,7 @@
 namespace nefes::ui {
 namespace {
 
-constexpr int kRowHeight = 28, kTitleHeight = 28;
+constexpr int kTitleHeight = 28;
 
 const Style* styleAt(int row)
 {
@@ -14,14 +14,14 @@ const Style* styleAt(int row)
 
 } // namespace
 
-StyleList::StyleList(UiBridge& bridge) : bridge_(bridge)
+StyleList::StyleList(UiBridge& bridge, int rowHeight) : bridge_(bridge)
 {
     setTitle(tr("Stiller"));
     current_ = bridge_.currentStyleId();
     edited_ = bridge_.isStyleEdited();
     list_.setModel(this);
     list_.setTitle(tr("Stiller"));
-    list_.setRowHeight(kRowHeight);
+    list_.setRowHeight(rowHeight);
     list_.setColour(juce::ListBox::backgroundColourId, colour::ground);
     list_.setColour(juce::ListBox::outlineColourId, colour::ground);
     addAndMakeVisible(list_);

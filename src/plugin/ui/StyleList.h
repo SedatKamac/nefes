@@ -11,7 +11,7 @@ namespace nefes::ui {
 
 class StyleList : public juce::Component, private juce::ListBoxModel {
 public:
-    explicit StyleList(UiBridge&);
+    StyleList(UiBridge&, int rowHeight);
     ~StyleList() override;
 
     void refresh();   // once per UI frame
