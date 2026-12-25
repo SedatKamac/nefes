@@ -1,5 +1,5 @@
---- a/modules/juce_gui_basics/native/juce_VBlank_windows.cpp	2026-12-24 17:05:32.440977255 +0300
-+++ b/modules/juce_gui_basics/native/juce_VBlank_windows.cpp	2026-12-24 17:05:32.474894079 +0300
+--- a/modules/juce_gui_basics/native/juce_VBlank_windows.cpp	2026-12-26 02:56:49.019887525 +0300
++++ b/modules/juce_gui_basics/native/juce_VBlank_windows.cpp	2026-12-26 02:56:49.071292070 +0300
 @@ -117,27 +117,25 @@
      {
          for (;;)
@@ -42,3 +42,15 @@
          }
      }
  
+@@ -231,8 +229,10 @@
+                 if (VBlankThread::getMonitorFromOutput (output) != monitor)
+                     continue;
+ 
++                // One thread per monitor, even if several adapters report the same one (DXVK does):
++                // a listener in two threads would be removed from only one of them.
+                 threads.emplace_back (std::make_unique<VBlankThread> (output, monitor, listener));
+-                break;
++                return;
+             }
+         }
+     }

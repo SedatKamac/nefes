@@ -9,6 +9,21 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the sound engine and its tests
+        run: |
+          cmake -S . -B build -A x64 -DNEFES_BUILD_PLUGIN=OFF
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cmake --build build --config Release --parallel --target nefes_tests
+
+      - name: Test the sound engine
+        run: build/Release/nefes_tests.exe
+
   build:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -25,10 +40,7 @@ jobs:
         run: cmake -S . -B build -A x64 -DNEFES_BUILD_TOOLS=ON
 
       - name: Build
-        run: cmake --build build --config Release --parallel --target Nefes_VST3 nefes_tests nefes_hostcheck
-
-      - name: Test the sound engine
-        run: build/Release/nefes_tests.exe
+        run: cmake --build build --config Release --parallel --target Nefes_VST3 nefes_hostcheck
 
       - name: Load the plugin like a DAW
         run: build/nefes_hostcheck_artefacts/Release/nefes_hostcheck.exe build/Nefes_artefacts/Release/VST3/Nefes.vst3
