@@ -46,7 +46,8 @@ private:
     static constexpr int kCandidates = 7;
     static constexpr int kMaxLag = 7;
 
-    struct Candidate { float period = 0, aperiodicity = 1, cost = 0; int from = 0; };
+    // aperiodicity: over about two periods; sustained: over the whole window when unclear.
+    struct Candidate { float period = 0, aperiodicity = 1, sustained = 1, cost = 0; int from = 0; };
     struct Analysis {
         std::int64_t time = 0;
         std::array<Candidate, kCandidates> list {};     // entry 0 means "no pitch"
@@ -59,6 +60,8 @@ private:
     struct Dip { float period, depth; };
     Dip refine(const std::vector<float>& x, int around) const noexcept;
     float difference(const std::vector<float>& x, int lag, int length) const noexcept;
+    float overWholeWindow(const std::vector<float>& x, float period) const noexcept;
+    void rank(Analysis& now, float cleanest) const noexcept;
     void connect(Analysis& now, const Analysis& before) const noexcept;
     double slopeDbPerMs(std::int64_t centre) const noexcept;
     void decide() noexcept;
@@ -78,6 +81,7 @@ private:
     int window_ = 0;
     std::array<Analysis, kMaxLag + 1> path_ {};
     float floor_ = 0;
+    float register_ = 0;            // log2 of the usual period; 0 = not known yet
     int doubt_ = 0, trust_ = 0;
     Frame result_;
 };

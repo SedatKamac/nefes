@@ -72,6 +72,11 @@ void PsolaShifter::reset() noexcept
 
 void PsolaShifter::addTrack(const Track& t) noexcept { track_[static_cast<std::size_t>(tracks_++ % kTrack)] = t; }
 
+void PsolaShifter::reviseTrack(int back, double wanted) noexcept
+{
+    if (back <= tracks_) track_[static_cast<std::size_t>((tracks_ - back) % kTrack)].wanted = wanted;
+}
+
 double PsolaShifter::periodOf(double note) const noexcept
 {
     return sampleRate_ / (440.0 * std::exp2((note - 69.0) / 12.0));

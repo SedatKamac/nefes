@@ -14,14 +14,10 @@ constexpr unsigned degrees(std::initializer_list<int> list)
     return m;
 }
 constexpr std::array<unsigned, 8> kScales {
-    0xfff,
-    degrees({0, 2, 4, 5, 7, 9, 11}),
-    degrees({0, 2, 3, 5, 7, 8, 10}),
-    degrees({0, 2, 3, 5, 7, 8, 11}),
-    degrees({0, 2, 4, 7, 9}),
-    degrees({0, 3, 5, 7, 10}),
-    degrees({0, 2, 3, 5, 7, 9, 10}),
-    degrees({0, 1, 3, 5, 7, 8, 10}),
+    0xfff, degrees({0, 2, 4, 5, 7, 9, 11}),
+    degrees({0, 2, 3, 5, 7, 8, 10}), degrees({0, 2, 3, 5, 7, 8, 11}),
+    degrees({0, 2, 4, 7, 9}), degrees({0, 3, 5, 7, 10}),
+    degrees({0, 2, 3, 5, 7, 9, 10}), degrees({0, 1, 3, 5, 7, 8, 10}),
 };
 
 constexpr double kMargin = 0.20;            // semitones past the midpoint before a switch counts
@@ -29,9 +25,20 @@ constexpr double kDecisive = 0.80, kDecisiveSlow = 0.95;    // this far past the
 constexpr double kHoldGap = 0.080;          // seconds a note survives a consonant
 constexpr double kAverageTime = 0.060;      // removes vibrato from the note decision
 constexpr double kSettleTime = 0.015;
+constexpr double kArrived = 0.35, kRestTime = 0.020;    // at rest this near to another note, this long
 constexpr double kClear = 0.35;             // nearer to the midpoint than this, a move may be a vibrato crest
 constexpr double kUnclearTime = 0.045;
-constexpr double kOpening = 0.060, kOpeningWait = 0.005, kOpeningAverage = 0.020;
+
+// Opening of a phrase or syllable: scoops are judged by where they are heading.
+constexpr double kOpening = 0.060, kLongestOpening = 0.120;
+constexpr double kOpeningWait = 0.013, kOpeningMargin = 0.05, kOpeningAverage = 0.005;
+constexpr double kCalm = 0.010, kCalmMargin = 0.01;     // a pitch at rest needs hardly any margin
+constexpr double kSlopeTime = 0.032;
+constexpr double kSlopeDoubt = 1.5;         // standard errors taken off a slope: jitter is not a scoop
+constexpr double kLanding = 0.035;          // seconds; decay of a typical scoop
+constexpr double kStill = 4.0;              // semitones per second; slower is not a scoop
+constexpr double kFarthestLanding = 1.5, kOpeningOver = 0.020;
+
 constexpr double kVibratoHold = 0.060;      // longer than a vibrato crest
 
 // Held notes: the note is judged again on the centre of what is being sung.
@@ -40,8 +47,9 @@ constexpr double kCycle = 0.200;            // about one vibrato cycle; its mean
 constexpr double kCycleHold = 0.110;        // outlasts the ripple a slow vibrato leaves in that mean
 constexpr double kRipple = 0.25, kClearHold = 0.020;  // more than any ripple can explain: decide sooner
 constexpr double kSteady = 0.100;           // a pitch steady for this long needs no full cycle
-constexpr double kSteadyRatio = 2.0;        // distance past the midpoint relative to the movement
+constexpr double kSteadyRatio = 1.75;        // distance past the midpoint relative to the movement
 constexpr double kFirstMargin = 0.03, kLaterMargin = 0.08;
+constexpr double kSlowAverage = 0.100, kSlowMargin = 0.06, kSlowHold = 0.100;
 constexpr double kSwingKnown = 0.100;       // history needed to recognise vibrato
 constexpr double kSwingSkip = 0.080;         // longer than kVibratoHold, or a new note would excuse itself
 constexpr double kSwingSlack = 1.2, kSwingFloor = 0.03, kMaxSwing = 1.2;
@@ -66,6 +74,7 @@ void PitchCorrector::prepare(double frameSeconds)
     steadyFrames_ = frames(kSteady);
     swingFrames_ = frames(kSwingKnown);
     skipFrames_ = frames(kSwingSkip);
+    slopeFrames_ = frames(kSlopeTime);
     lateGlide_ = approach(dt_, kLateGlide);
     glide_ = approach(dt_, kParamGlide);
     reset();
@@ -75,11 +84,11 @@ void PitchCorrector::reset() noexcept
 {
     active_ = false;
     fresh_ = true;
-    note_ = average_ = correction_ = age_ = phrase_ = pastRaw_ = pastAverage_ = 0;
+    note_ = average_ = age_ = phrase_ = pastRaw_ = pastAverage_ = 0;
     gap_ = 1;
-    offset_ = 0;
+    steps_ = 0;
+    revised_ = 0;
     forget();
-    last_ = {};
     amount_ = amountTarget_;
     transpose_ = transposeTarget_;
     reference_ = referenceTarget_;
@@ -120,7 +129,7 @@ double PitchCorrector::nearest(double pitch) const noexcept
 void PitchCorrector::forget() noexcept
 {
     heard_ = 0;
-    pastCentre_ = agreed_ = 0;
+    pastCentre_ = agreed_ = pastSlow_ = 0;
     settled_ = false;
 }
 
@@ -158,7 +167,7 @@ double PitchCorrector::past(double pitch) const noexcept
 void PitchCorrector::changeNote(double next, bool late) noexcept
 {
     if (next == note_) return;
-    if (late) offset_ += note_ - next;      // keep sounding where we are, then glide over
+    if (late) kick_ = note_ - next;         // keep sounding where we are, then glide over
     // Bouncing between the same two notes at vibrato speed is not a melody: keep the
     // history, so the swing can be recognised.
     bounces_ = next == previous_ && age_ < kBounce && std::abs(next - note_) <= kMaxBounce ? bounces_ + 1 : 0;
@@ -166,7 +175,7 @@ void PitchCorrector::changeNote(double next, bool late) noexcept
     note_ = next;
     age_ = 0;
     pastRaw_ = pastAverage_ = 0;
-    pastCentre_ = agreed_ = 0;
+    pastCentre_ = agreed_ = pastSlow_ = 0;
     if (!late && bounces_ < 1) forget();    // a late verdict judged this very history
     settled_ = late || bounces_ >= 1;
 }
@@ -195,11 +204,75 @@ void PitchCorrector::judgeHeldNote() noexcept
         centre_ = s.mean;
     }
     if (settled_ && std::abs(s.mean - centre_) > kMoved) settled_ = false;
+
+    // Last word: over a longer time even a small distance past the midpoint is certain.
+    const bool longHeld = settled_ && heard_ == kHistory;      // any scoop has left the mean
+    slow_ = longHeld ? slow_ + approach(dt_, kSlowAverage) * (s.mean - slow_) : s.mean;
+    pastSlow_ = longHeld && past(slow_) > kSlowMargin ? pastSlow_ + dt_ : 0.0;
+    if (pastSlow_ >= kSlowHold) {
+        changeNote(nearest(slow_), true);
+        centre_ = s.mean;
+        return;
+    }
     pastCentre_ = beyond > (settled_ ? kLaterMargin + ripple : kFirstMargin) ? pastCentre_ + dt_ : 0.0;
     if (pastCentre_ >= (beyond > ripple ? kClearHold : kCycleHold)) {
         changeNote(nearest(s.mean), true);
         centre_ = s.mean;
     }
+}
+
+// Least-squares slope of the newest pitches, semitones per second, less what jitter alone
+// could cause.
+double PitchCorrector::slope() const noexcept
+{
+    const int n = std::min(slopeFrames_, heard_);
+    if (n < 4) return 0;
+    const double mean = recent(n, 0).mean;
+    double sum = 0, weight = 0, power = 0;
+    for (int i = 0; i < n; ++i) {
+        const double x = 0.5 * (n - 1) - i;
+        const double y = history_[static_cast<std::size_t>((write_ - 1 - i + 2 * kHistory) % kHistory)] - mean;
+        sum += x * y;
+        weight += x * x;
+        power += y * y;
+    }
+    const double rise = sum / weight, scatter = std::sqrt(std::max(0.0, power - rise * sum) / (n * weight));
+    return std::copysign(std::max(0.0, std::abs(rise) - kSlopeDoubt * scatter), rise) / dt_;
+}
+
+// The first estimates of a phrase are the least reliable and often part of a scoop, so
+// the opening note stays open to revision until the pitch has come to rest.
+void PitchCorrector::judgeOpening(double pitch) noexcept
+{
+    const double speed = slope();
+    const double moving = std::copysign(std::max(0.0, std::abs(speed) - kStill), speed);
+    const double landing = average_ + std::clamp(kLanding * moving, -kFarthestLanding, kFarthestLanding);
+    calm_ = moving == 0 ? calm_ + dt_ : 0.0;
+    pastRaw_ = past(landing) > (calm_ >= kCalm ? kCalmMargin : kOpeningMargin) ? pastRaw_ + dt_ : 0.0;
+    if (pastRaw_ >= kOpeningWait) {
+        note_ = nearest(landing);
+        pastRaw_ = 0;
+        rewrite(true);
+    }
+    if (phrase_ >= kLongestOpening || (phrase_ >= kOpening && calm_ >= kOpeningOver)) {
+        opening_ = false;
+        average_ = pitch;
+    }
+}
+
+// After a rest the nearest note is as good as any; after a consonant the note before it
+// stays the better guess unless the new pitch is clearly nearer to another.
+void PitchCorrector::startSyllable(double pitch) noexcept
+{
+    if (!active_ || past(pitch) > kMargin) note_ = nearest(pitch);
+    average_ = pitch;
+    age_ = phrase_ = pastRaw_ = pastAverage_ = calm_ = 0;
+    previous_ = -1000;
+    bounces_ = 0;
+    forget();
+    hear(pitch);
+    scaleChanged_ = false;
+    active_ = opening_ = true;
 }
 
 void PitchCorrector::updateNote(double pitch) noexcept
@@ -211,17 +284,11 @@ void PitchCorrector::updateNote(double pitch) noexcept
     const bool vibrato = heard_ >= swingFrames_ + skipFrames_ && swing <= kMaxSwing
                       && std::abs(pitch - 0.5 * (known.high + known.low)) <= kSwingSlack * swing + kSwingFloor;
 
-    history_[static_cast<std::size_t>(write_)] = pitch;
-    write_ = (write_ + 1) % kHistory;
-    heard_ = std::min(heard_ + 1, kHistory);
-    average_ += approach(dt_, phrase_ < kOpening ? kOpeningAverage : kAverageTime) * (pitch - average_);
+    hear(pitch);
+    average_ += approach(dt_, opening_ ? kOpeningAverage : kAverageTime) * (pitch - average_);
 
-    // The first estimates of a phrase are the least reliable, so the opening note
-    // stays open to revision without hysteresis for a moment.
-    if (phrase_ < kOpening) {
-        const double next = nearest(average_);
-        pastRaw_ = next != note_ ? pastRaw_ + dt_ : 0.0;
-        if (pastRaw_ > kOpeningWait) { note_ = next; pastRaw_ = 0; }
+    if (opening_) {
+        judgeOpening(pitch);
         return;
     }
     if (scaleChanged_) {
@@ -240,12 +307,16 @@ void PitchCorrector::updateNote(double pitch) noexcept
     const double quick = raw > kClear ? kSettleTime : kUnclearTime;
     const double wait = quick + blend * (kVibratoHold - quick);
     const double decisive = kDecisive + blend * (kDecisiveSlow - kDecisive);
+    // At rest near the middle of another note: it has arrived. A vibrato crest turns back sooner.
+    const bool rests = raw > kMargin && std::abs(pitch - nearest(pitch)) < kArrived && std::abs(slope()) < kStill;
+    rest_ = rests ? rest_ + dt_ : 0.0;
     const bool follows = raw > kMargin;     // never switch away from what is being sung now
-    if (raw > decisive || pastRaw_ >= wait || (follows && pastAverage_ >= kSettleTime)) {
+    if (raw > decisive || rest_ >= kRestTime || pastRaw_ >= wait || (follows && pastAverage_ >= kSettleTime)) {
         // The singer hardly moved: this corrects an earlier choice, so glide and keep the
         // history, which is still that of this note. A real step jumps.
         const bool late = heard_ >= swingFrames_ && std::abs(pitch - known.mean) < kStep;
         changeNote(nearest(pitch), late);
+        if (!late) rewrite(false);
         settled_ = false;
         average_ = centre_ = pitch;
         return;
@@ -253,48 +324,76 @@ void PitchCorrector::updateNote(double pitch) noexcept
     judgeHeldNote();
 }
 
+// Frames that are not sung out yet follow a changed mind: the whole opening, or back to
+// where the pitch crossed the midpoint. How many still matter is up to the shifter.
+void PitchCorrector::rewrite(bool wholeOpening) noexcept
+{
+    const int frames = static_cast<int>(std::min<std::int64_t>(kRecall, steps_));
+    for (int back = 1; back <= frames; ++back) {
+        const Step& s = step(back);
+        if (!s.voiced || (!wholeOpening && std::abs(s.sung - note_) > std::abs(s.sung - s.note))) break;
+        step(back).note = note_;
+        revised_ = back;
+        if (s.starts) break;
+    }
+}
+
+// Smooths the correction, not the pitch: vibrato faster than the time constant survives.
+void PitchCorrector::sound(Step& now, const Step& before) const noexcept
+{
+    now.offset = (now.starts ? 0.0 : before.offset) + now.kick;
+    now.offset -= lateGlide_ * now.offset;
+    now.age = now.starts || now.note != before.note ? dt_ : before.age + dt_;
+    const double from = now.starts && now.rested ? 0.0 : before.correction;
+    const double relax = std::clamp((now.age - kHumanizeStart) / kHumanizeRamp, 0.0, 1.0);
+    const double tauMs = speedMs_ + humanize_ * relax * kHumanizeMs * std::min(1.0, speedMs_ / 10.0);
+    now.correction = from + approach(dt_, tauMs * 0.001) * (now.note + now.offset - now.sung - from);
+}
+
+PitchCorrector::Result PitchCorrector::result(const Step& s) const noexcept
+{
+    const double correction = s.amount * s.correction;
+    return {s.note, s.sung + s.reference + correction + s.transpose, correction};
+}
+
 PitchCorrector::Result PitchCorrector::process(bool voiced, double pitch) noexcept
 {
     fresh_ = false;
+    revised_ = 0;
+    kick_ = 0;
     amount_ += glide_ * (amountTarget_ - amount_);
     transpose_ += glide_ * (transposeTarget_ - transpose_);
     reference_ += glide_ * (referenceTarget_ - reference_);
 
+    const double sung = pitch - reference_;
+    Step now = steps_ > 0 ? step(1) : Step {};
+    now.voiced = voiced;
     if (!voiced) {
         gap_ += dt_;
         if (gap_ > kNewSyllable) forget();
         if (gap_ > kHoldGap) active_ = false;
-        return last_;
+        remember(now);
+        return result(now);
     }
 
-    const double sung = pitch - reference_;
-    if (!active_) {
-        note_ = nearest(sung);
-        average_ = sung;
-        correction_ = age_ = phrase_ = pastRaw_ = pastAverage_ = 0;
-        offset_ = 0;
-        previous_ = -1000;
-        bounces_ = 0;
-        forget();
-        scaleChanged_ = false;
-        active_ = true;
-    } else {
-        updateNote(sung);
-    }
+    now.rested = !active_;
+    now.starts = !active_ || gap_ > kNewSyllable;
+    if (now.starts) startSyllable(sung);
+    else updateNote(sung);
     gap_ = 0;
-    offset_ -= lateGlide_ * offset_;
     age_ += dt_;
     phrase_ += dt_;
 
-    // Smooth the correction, not the pitch: vibrato faster than the time constant survives.
-    const double relax = std::clamp((age_ - kHumanizeStart) / kHumanizeRamp, 0.0, 1.0);
-    const double tauMs = speedMs_ + humanize_ * relax * kHumanizeMs * std::min(1.0, speedMs_ / 10.0);
-    correction_ += approach(dt_, tauMs * 0.001) * (note_ + offset_ - sung - correction_);
-
-    last_.note = note_;
-    last_.correction = amount_ * correction_;
-    last_.output = pitch + last_.correction + transpose_;
-    return last_;
+    now.sung = sung;
+    now.note = note_;
+    now.kick = kick_;
+    now.amount = amount_;
+    now.transpose = transpose_;
+    now.reference = reference_;
+    for (int back = revised_; back >= 1; --back) sound(step(back), step(back + 1));
+    sound(now, steps_ > 0 ? step(1) : Step {});
+    remember(now);
+    return result(now);
 }
 
 } // namespace nefes

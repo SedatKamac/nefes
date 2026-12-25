@@ -32,6 +32,8 @@ public:
     void reset() noexcept;
 
     void addTrack(const Track& t) noexcept;
+    // Changes the wanted pitch of an earlier entry (1 = the newest); grains already placed stay.
+    void reviseTrack(int back, double wanted) noexcept;
     int tickLength() const noexcept { return tick_; }
 
     // Renders everything the next tickLength() outputs need. `count` input samples exist.

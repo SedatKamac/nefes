@@ -73,6 +73,7 @@ struct Options {
     double breath = 0.0;      // aspiration noise relative to the pulse source
     unsigned seed = 1;
     double peak = 0.5;        // 0 leaves the level alone
+    std::function<double(double)> rough = {};       // multiplies jitter and shimmer at time t; empty = 1
 };
 
 inline void normalise(std::vector<float>& x, double peak)
@@ -99,8 +100,9 @@ inline std::vector<float> sing(const Options& o)
         if (phase < 1.0) continue;
         phase -= 1.0;
         const double at = i + 1 - phase / step;
-        const double amp = o.gain(t) * (1.0 + o.shimmer * gauss(rng)) * (o.fs / 48000.0);
-        period = 1.0 / std::max(0.5, 1.0 + o.jitter * gauss(rng));
+        const double rough = o.rough ? o.rough(t) : 1.0;
+        const double amp = o.gain(t) * (1.0 + rough * o.shimmer * gauss(rng)) * (o.fs / 48000.0);
+        period = 1.0 / std::max(0.5, 1.0 + rough * o.jitter * gauss(rng));
         for (int k = static_cast<int>(std::ceil(at)) - half; k < at + half; ++k) {
             if (k < 0 || k >= static_cast<int>(source.size())) continue;
             const double d = k - at;

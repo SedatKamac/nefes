@@ -28,8 +28,8 @@ public:
     float targetHz() const noexcept { return target_.load(std::memory_order_relaxed); }
     float correctionCents() const noexcept { return cents_.load(std::memory_order_relaxed); }
 
-    // Works while the tuner is off, too. Any thread.
-    KeyGuess keyGuess() const noexcept { return {}; }
+    // Works while the tuner is off, too. Any thread. Survives reset() and prepare().
+    KeyGuess keyGuess() const noexcept { return keyFinder_.guess(); }
 
 private:
     static_assert(std::atomic<float>::is_always_lock_free);
@@ -40,9 +40,11 @@ private:
     std::int64_t count_ = 0;
     PitchDetector detector_;
     PitchCorrector corrector_;
+    KeyFinder keyFinder_;
     PsolaShifter shifter_;
     PitchRing<float> input_;
 
+    double reference_ = 0;          // of the scale against A4 = 440 Hz, semitones
     double formant_ = 0, formantTarget_ = 0, formantGlide_ = 1;
     float mix_ = 0, mixTarget_ = 0, mixStep_ = 0.002f;
     bool fresh_ = true;
