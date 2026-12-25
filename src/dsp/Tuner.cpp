@@ -64,6 +64,7 @@ void Tuner::onFrame() noexcept
     const auto& f = detector_.frame();
     const double sung = f.hz > 0 ? 69.0 + 12.0 * std::log2(f.hz / 440.0) : 57.0;
     const auto r = corrector_.process(f.voiced, sung);
+    for (int back = corrector_.revised(); back >= 1; --back) shifter_.reviseTrack(back, corrector_.earlier(back).output);
     formant_ += formantGlide_ * (formantTarget_ - formant_);
     shifter_.addTrack({f.time, sung, f.voiced ? r.output : sung, formant_, f.voiced});
     meterHz_ = f.voiced ? f.hz : 0.0f;

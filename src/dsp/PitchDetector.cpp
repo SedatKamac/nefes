@@ -17,11 +17,18 @@ constexpr int kHopSteps = 24;                 // 2 ms at the analysis rate
 constexpr float kOctaveCost = 0.06f;          // favours the shorter of two equal periods
 constexpr float kRankCost = 0.15f;            // the same, when short-listing at coarse resolution
 constexpr float kJumpCost = 0.7f;             // per octave of movement between frames
-constexpr float kNoPitchCost = 0.45f;
+constexpr float kNoisy = 0.05f;               // aperiodicity from which a frame counts as unclear
+constexpr float kNoisyOctaveCost = 0.4f;      // added octave cost per unit of aperiodicity beyond that
+constexpr float kRegisterCost = 0.6f, kRegisterWidth = 0.5f;    // octaves around the usual pitch are free
+constexpr float kRegisterAperiodicity = 0.1f, kRegisterRate = 0.002f;   // 1 s of clear singing
+constexpr float kNoPitchCost = 1.3f;          // rarely wins: the voicing decision follows the path
 constexpr float kVoiceSwitchCost = 0.10f;
 constexpr float kEnterAperiodicity = 0.15f, kLeaveAperiodicity = 0.30f;
+// Over the whole window. Weak but lasting evidence is enough; brief evidence alone is not.
+constexpr float kEnterSustained = 0.25f, kEnterBoth = 0.30f, kLeaveSustained = 0.50f;
 constexpr float kEnterHighRatio = 0.7f, kLeaveHighRatio = 1.6f;
 constexpr float kCleanEnough = 0.01f;         // no second opinion needed
+constexpr float kUnclear = 0.10f;              // look at the whole window, too
 constexpr float kSearchTilt = 0.7f;           // share of the tilt removed for the coarse search
 constexpr double kRingDbPerMs = -1.0;         // faster decay is a resonance dying out, not a voice
 constexpr float kLeap = 0.6f;                 // octaves in one frame: a tracking change, not singing
@@ -107,6 +114,7 @@ void PitchDetector::reset() noexcept
     floor_ = kSilenceRms;
     doubt_ = trust_ = 0;
     result_ = {};
+    register_ = 0;
 }
 
 void PitchDetector::filter(float x) noexcept
@@ -239,6 +247,7 @@ void PitchDetector::analyse(std::int64_t centre) noexcept
             now.list[static_cast<std::size_t>(slot)].period = static_cast<float>(lag);
             now.list[static_cast<std::size_t>(slot)].cost = rank;
         }
+        float cleanest = 1.0f;
         for (int i = 1; i < now.count; ++i) {
             auto& c = now.list[static_cast<std::size_t>(i)];
             // Breath hides the upper band, a low first formant hides the lower one:
@@ -248,14 +257,40 @@ void PitchDetector::analyse(std::int64_t centre) noexcept
             const Dip bright = plain.depth < kCleanEnough ? plain : refine(bright_, around);
             const Dip& best = plain.depth < bright.depth ? plain : bright;
             c.period = best.period;
-            c.aperiodicity = best.depth;
-            c.cost = best.depth + kOctaveCost * std::log2(c.period / static_cast<float>(minLag_ * factor_));
+            c.aperiodicity = c.sustained = best.depth;
+            if (best.depth > kUnclear) c.sustained = overWholeWindow(&best == &plain ? plain_ : bright_, best.period);
+            c.cost = c.sustained;
+            cleanest = std::min(cleanest, c.cost);
         }
+        rank(now, cleanest);
     }
     now.list[0].cost = kNoPitchCost;
     connect(now, before);
     ++frames_;
     if (frames_ > lag_) decide();
+}
+
+// The same difference over everything in reach: steadier than a short window when noise
+// is mixed in, and whispered resonances, which soon lose their rhythm, fail it.
+float PitchDetector::overWholeWindow(const std::vector<float>& x, float period) const noexcept
+{
+    const int lag = static_cast<int>(std::lround(period));
+    return difference(x, lag, 2 * reach_ - lag - 2);
+}
+
+// Noise shaped by the first formant often repeats better over two or three periods than
+// over one. The less clear the frame, the more it leans on the shorter period and on the
+// range this voice was last heard in; clear frames decide for themselves.
+void PitchDetector::rank(Analysis& now, float cleanest) const noexcept
+{
+    const float octave = kOctaveCost + kNoisyOctaveCost * std::max(0.0f, cleanest - kNoisy);
+    const float familiar = register_ > 0 ? kRegisterCost * std::clamp((cleanest - kNoisy) * 5, 0.0f, 1.0f) : 0.0f;
+    for (int i = 1; i < now.count; ++i) {
+        auto& c = now.list[static_cast<std::size_t>(i)];
+        const float height = std::log2(c.period);
+        c.cost += octave * (height - std::log2(static_cast<float>(minLag_ * factor_)))
+                + familiar * std::max(0.0f, std::abs(height - register_) - kRegisterWidth);
+    }
 }
 
 void PitchDetector::connect(Analysis& now, const Analysis& before) const noexcept
@@ -309,13 +344,13 @@ void PitchDetector::decide() noexcept
     result_.time = a.time;
     result_.aperiodicity = state == 0 ? 1.0f : c.aperiodicity;
     if (!result_.voiced) {
-        const bool good = pitched && c.aperiodicity < kEnterAperiodicity && a.highRatio < kEnterHighRatio
-                       && slopeDbPerMs(a.time) > kRingDbPerMs;
+        const bool periodic = c.sustained < kEnterSustained || (c.aperiodicity < kEnterAperiodicity && c.sustained < kEnterBoth);
+        const bool good = pitched && periodic && a.highRatio < kEnterHighRatio && slopeDbPerMs(a.time) > kRingDbPerMs;
         trust_ = good ? trust_ + 1 : 0;
         result_.voiced = trust_ >= kEnterFrames;
         doubt_ = 0;
     } else {
-        const bool weak = !pitched || c.aperiodicity > kLeaveAperiodicity || a.highRatio > kLeaveHighRatio;
+        const bool weak = !pitched || (c.aperiodicity > kLeaveAperiodicity && c.sustained > kLeaveSustained) || a.highRatio > kLeaveHighRatio;
         doubt_ = weak ? doubt_ + 1 : 0;
         const bool leap = state != 0 && std::abs(std::log2(static_cast<float>(sampleRate_) / (c.period * result_.hz))) > kLeap;
         if (leap || doubt_ >= kLeaveFrames) {
@@ -324,6 +359,10 @@ void PitchDetector::decide() noexcept
         }
     }
     if (result_.voiced && state != 0) result_.hz = static_cast<float>(sampleRate_ / c.period);
+    if (result_.voiced && c.aperiodicity < kRegisterAperiodicity) {
+        const float now = std::log2(c.period);
+        register_ = register_ > 0 ? register_ + kRegisterRate * (now - register_) : now;
+    }
 }
 
 } // namespace nefes
