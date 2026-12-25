@@ -1,11 +1,14 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Three saturation characters: Tape, Tube, Hard. Oversampled and level compensated.
+// Three saturation characters: Tape, Tube, Hard. The middle of the voice is driven and only what the
+// curve adds is mixed to the untouched voice, so lows stay firm and sibilants clean. The drive
+// follows the level of the phrase; loudness is compensated.
 #pragma once
 
 #include "Biquad.h"
 #include "Oversampler.h"
 #include "Params.h"
+#include "PhraseLevel.h"
 #include "Smoother.h"
 
 #include <array>
@@ -28,12 +31,19 @@ private:
 
     static Setting lookup(const Table&, float percent) noexcept;
     void updateTone() noexcept;
+    void followPhrase() noexcept;
+    void matchLoudness() noexcept;
+    float pushDelayed(std::vector<float>& line, float x) const noexcept;
 
     double fs_ = 48000.0;
     std::array<Table, kTypes> tables_ {};
     Oversampler oversampler_;
-    Biquad tone_, dcBlock_;
-    std::vector<float> dry_;   // delay line that keeps the dry path aligned
+    Biquad tone_, dcBlock_, bandLow_, bandHigh_, smooth_;
+    PhraseLevel level_;
+    float reach_ = 1.0f, reachStep_ = 0.0f;   // gain that brings this phrase to the working level
+    double inPower_ = 0.0, outPower_ = 0.0, listen_ = 0.0;   // slow means over the sung parts
+    float trim_ = 1.0f, trimStep_ = 0.0f;
+    std::vector<float> dry_, band_;   // delay lines that keep both paths aligned with the oversampler
     std::size_t dryPos_ = 0;
     int untilUpdate_ = 0;
     std::size_t type_ = 0, previousType_ = 0;

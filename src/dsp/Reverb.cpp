@@ -6,11 +6,16 @@ namespace nefes {
 namespace {
 constexpr double kLowCutHz = 200.0;
 constexpr double kButterworthQ = 0.70710678;
+// Ducking: the whole tail, and more of it between 1 and 6 kHz, where words are understood.
+constexpr double kDuckDb = 13.0, kDuckPresenceDb = 6.0, kPresenceHz = 2500.0, kPresenceQ = 0.6;
 constexpr double kTypeFadeMs = 120.0;
 constexpr int kPlate = 0, kHall = 1, kRoom = 2;
 // Below about 0.6 s a full-size plate or hall is longer than its own decay, so a smaller one
 // takes over. Two thresholds keep the size from flickering.
 constexpr double kGrowSeconds = 0.75, kShrinkSeconds = 0.6;
+
+// A short tail must be uncovered quickly or nothing of it is left; a long one opens at leisure.
+double duckReleaseMs(double decaySeconds) noexcept { return std::clamp(50.0 * decaySeconds, 60.0, 150.0); }
 
 double toneHz(float tone) noexcept { return 3000.0 * std::pow(14.0 / 3.0, static_cast<double>(tone)); }
 } // namespace
@@ -28,12 +33,15 @@ void Reverb::prepare(double sampleRate, int)
     preL_.prepare(longest);
     preR_.prepare(longest);
     preTap_.prepare(sampleRate, 50.0);
-    ducker_.prepare(sampleRate, 10.0, 10.0, 300.0);
+    ducker_.prepare(sampleRate, kDuckDb, kDuckPresenceDb, duckReleaseMs(1.0));
     fadeStep_ = static_cast<float>(1000.0 / (kTypeFadeMs * sampleRate));
     decayCoeff_ = onePole(60.0, sampleRate / space::kTick);
     const auto highpass = design::highpass(kLowCutHz, kButterworthQ, sampleRate);
     highpassL_.setCoeffs(highpass);
     highpassR_.setCoeffs(highpass);
+    const auto presence = design::bandpass(kPresenceHz, kPresenceQ, sampleRate);
+    presenceL_.setCoeffs(presence);
+    presenceR_.setCoeffs(presence);
     on_.prepare(sampleRate, 10.0);
     tone_.prepare(sampleRate, 50.0);
     primed_ = false;
@@ -56,7 +64,7 @@ void Reverb::clearTails() noexcept
     preR_.clear();
     preTap_.reset();
     ducker_.reset();
-    for (Biquad* f : { &highpassL_, &highpassR_, &lowpassL_, &lowpassR_ }) f->reset();
+    for (Biquad* f : { &highpassL_, &highpassR_, &lowpassL_, &lowpassR_, &presenceL_, &presenceR_ }) f->reset();
     tone_.reset();
     logDecay_ = logDecayTarget_;
     updateSendFilter();
@@ -72,6 +80,7 @@ void Reverb::setParams(const ParamValues& p) noexcept
     logDecayTarget_ = std::log(std::clamp(static_cast<double>(p.get(P::reverbDecay)), 0.2, 10.0));
     type_ = std::clamp(p.index(P::reverbType), 0, 2);
     preTap_.setTarget(1 + static_cast<int>(p.get(P::reverbPreDelay) * 0.001 * sampleRate_));
+    ducker_.setRelease(duckReleaseMs(p.get(P::reverbDecay)));
     ducker_.setAmount(p.get(P::reverbDuck) * 0.01f);
     if (!primed_) {
         primed_ = true;
@@ -187,7 +196,9 @@ void Reverb::process(float* l, float* r, const float* dryKey, int n) noexcept
             wetR = inS * wetR + outS * oldR;
             fade_ = std::min(1.0f, fade_ + fadeStep_);
         }
-        const float level = duck * on;
+        const float level = duck * on, dip = ducker_.presence();
+        wetL -= dip * static_cast<float>(presenceL_.process(wetL));
+        wetR -= dip * static_cast<float>(presenceR_.process(wetR));
         l[i] = wetL * level;
         r[i] = wetR * level;
     }

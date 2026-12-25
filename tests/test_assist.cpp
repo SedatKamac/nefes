@@ -87,23 +87,23 @@ TEST(Styles, FollowTheMixTable)
             EXPECT_FLOAT_EQ(styleOf(id).values.get(param), value) << id << " " << info(param).key;
     };
     check("dark-trap", {{P::tuneOn, 1}, {P::tuneSpeed, 10}, {P::eqAirGain, -2}, {P::eqHighCut, 11000}, {P::satType, 0},
-                        {P::satDrive, 30}, {P::reverbType, 1}, {P::reverbDecay, 3.2f}, {P::reverbMix, 22}, {P::delayNote, 6}, {P::delayMix, 14}});
+                        {P::satDrive, 30}, {P::reverbType, 1}, {P::reverbDecay, 3.2f}, {P::reverbMix, 30}, {P::delayNote, 6}, {P::delayMix, 14}});
     check("bright-pop", {{P::tuneOn, 1}, {P::tuneSpeed, 30}, {P::eqMudGain, -3}, {P::eqPresenceGain, 2}, {P::eqAirGain, 4},
-                         {P::compRatio, 4}, {P::levelerAmount, 45}, {P::reverbType, 0}, {P::reverbDecay, 1.4f}, {P::reverbMix, 12}});
+                         {P::compRatio, 4}, {P::levelerAmount, 45}, {P::reverbType, 0}, {P::reverbDecay, 1.4f}, {P::reverbMix, 17}});
     check("melodic-rap", {{P::tuneOn, 1}, {P::tuneSpeed, 0}, {P::tuneHumanize, 0}, {P::compAttack, 3}, {P::eqAirGain, 3},
                           {P::doublerOn, 1}, {P::doublerAmount, 25}, {P::delayNote, 5}, {P::delayMix, 14}});
     check("intimate-rnb", {{P::tuneSpeed, 60}, {P::tuneHumanize, 50}, {P::eqBodyGain, 1.5f}, {P::compRatio, 2.5f}, {P::compAttack, 15},
-                           {P::satType, 1}, {P::satDrive, 15}, {P::reverbDecay, 1.8f}, {P::reverbMix, 14}, {P::deessAmount, 70}});
-    check("raw-rap", {{P::tuneOn, 0}, {P::compRatio, 5}, {P::compAttack, 12}, {P::eqPresenceGain, 2}, {P::satDrive, 35},
+                           {P::satType, 1}, {P::satDrive, 22}, {P::reverbDecay, 1.8f}, {P::reverbMix, 19}, {P::deessAmount, 70}});
+    check("raw-rap", {{P::tuneOn, 0}, {P::compRatio, 5}, {P::compAttack, 12}, {P::eqPresenceGain, 2}, {P::satDrive, 40},
                       {P::delayOn, 0}, {P::reverbType, 2}, {P::reverbDecay, 0.4f}, {P::reverbMix, 6}});
     check("lofi", {{P::eqLowCut, 250}, {P::eqHighCut, 4500}, {P::satDrive, 60}, {P::eqAirGain, 0}, {P::reverbType, 2},
-                   {P::reverbDecay, 0.6f}, {P::reverbMix, 10}, {P::delayTone, 20}});
+                   {P::reverbDecay, 0.6f}, {P::reverbMix, 11}, {P::delayTone, 20}});
     check("arabesk", {{P::tuneOn, 1}, {P::tuneSpeed, 120}, {P::tuneAmount, 40}, {P::tuneHumanize, 70}, {P::eqPresenceGain, 2}, {P::levelerAmount, 50},
-                      {P::reverbType, 1}, {P::reverbDecay, 2.8f}, {P::reverbMix, 20}, {P::delayNote, 5}, {P::delayMix, 16}, {P::delayFeedback, 35}});
+                      {P::reverbType, 1}, {P::reverbDecay, 2.8f}, {P::reverbMix, 27}, {P::delayNote, 5}, {P::delayMix, 16}, {P::delayFeedback, 35}});
     check("drill", {{P::tuneOn, 0}, {P::eqLowCut, 110}, {P::eqMudGain, -3}, {P::compRatio, 6}, {P::compAttack, 4},
-                    {P::satType, 2}, {P::satDrive, 20}, {P::delayNote, 3}, {P::delayMix, 7}});
+                    {P::satType, 2}, {P::satDrive, 25}, {P::delayNote, 3}, {P::delayMix, 7}});
     check("ballad", {{P::tuneSpeed, 80}, {P::tuneHumanize, 60}, {P::compRatio, 2.5f}, {P::compAttack, 20}, {P::levelerAmount, 45},
-                     {P::reverbType, 1}, {P::reverbDecay, 3.5f}, {P::reverbMix, 22}, {P::reverbPreDelay, 60}, {P::reverbDuck, 35}});
+                     {P::reverbType, 1}, {P::reverbDecay, 3.5f}, {P::reverbMix, 30}, {P::reverbPreDelay, 60}, {P::reverbDuck, 60}});
     check("podcast", {{P::tuneOn, 0}, {P::delayOn, 0}, {P::reverbOn, 0}, {P::satOn, 0}, {P::eqLowCut, 90}, {P::eqMudGain, -2},
                       {P::compRatio, 3}, {P::levelerAmount, 60}, {P::gateOn, 1}, {P::gateRange, 10}, {P::deessAmount, 60}});
 }

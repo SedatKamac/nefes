@@ -69,6 +69,14 @@ inline BiquadCoeffs highpass(double hz, double q, double fs) noexcept
     return {0.5 * (1.0 + c) * n, -(1.0 + c) * n, 0.5 * (1.0 + c) * n, -2.0 * c * n, (1.0 - alpha) * n};
 }
 
+// Unity gain at the centre.
+inline BiquadCoeffs bandpass(double hz, double q, double fs) noexcept
+{
+    const double w = 2.0 * std::numbers::pi * clampHz(hz, fs) / fs;
+    const double c = std::cos(w), alpha = std::sin(w) / (2.0 * q), n = 1.0 / (1.0 + alpha);
+    return {alpha * n, 0.0, -alpha * n, -2.0 * c * n, (1.0 - alpha) * n};
+}
+
 // First order, 6 dB per octave.
 inline BiquadCoeffs lowpass1(double hz, double fs) noexcept
 {

@@ -478,12 +478,12 @@ TEST(Delay, MaximumFeedbackDecays)
 TEST(Delay, DuckingDepthAndTiming)
 {
     const auto p = wetParams().with(P::delaySync, 0).with(P::delayTime, 100).with(P::delayFeedback, 0);
-    const auto g = duckCurve<Delay>(p, P::delayDuck, { -10, 10, 100, 490, 750, 1400 });
+    const auto g = duckCurve<Delay>(p, P::delayDuck, { -10, 15, 100, 490, 740, 1000 });
     EXPECT_NEAR(g[0], 0.0, 0.1);
     EXPECT_NEAR(g[1], -12.0 * 0.63, 2.0);
     EXPECT_NEAR(g[2], -12.0, 0.5);
     EXPECT_NEAR(g[3], -12.0, 0.5);
-    EXPECT_NEAR(g[4], -12.0 * 0.45, 2.0); // 250 ms after the key: one release constant plus a short hold
+    EXPECT_NEAR(g[4], -12.0 * 0.45, 2.0); // 240 ms after the key: a hold that bridges consonants, then the release
     EXPECT_NEAR(g[5], 0.0, 0.8);
 }
 
@@ -622,11 +622,12 @@ TEST(Reverb, PreDelayAndDucking)
     const Stereo b = render<Reverb>(reverbParams(0, 1.6).with(P::reverbPreDelay, 100), impulse(1.0));
     EXPECT_LT(peak(b.l, 0, 4790), 1e-6);
     EXPECT_NEAR(rms(b, 4800, 9600) / rms(a, 0, 4800), 1.0, 0.1);
-    const auto g = duckCurve<Reverb>(reverbParams(0, 0.4), P::reverbDuck, { -10, 100, 490, 800, 1450 });
+    const auto g = duckCurve<Reverb>(reverbParams(0, 0.4), P::reverbDuck, { -10, 100, 490, 720, 1000 });
+    // 13 dB on the whole band; the presence dip adds about 1.6 dB at 1 kHz.
     EXPECT_NEAR(g[0], 0.0, 0.1);
-    EXPECT_NEAR(g[1], -10.0, 0.5);
-    EXPECT_NEAR(g[2], -10.0, 0.5);
-    EXPECT_NEAR(g[3], -10.0 * 0.45, 1.7);
+    EXPECT_NEAR(g[1], -14.6, 0.7);
+    EXPECT_NEAR(g[2], -14.6, 0.7);
+    EXPECT_NEAR(g[3], -14.6 * 0.45, 2.5);
     EXPECT_NEAR(g[4], 0.0, 0.8);
 }
 

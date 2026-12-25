@@ -56,7 +56,7 @@ private:
     space::DelayLine preL_, preR_;
     space::FadeTap preTap_;
     space::Ducker ducker_;
-    Biquad highpassL_, highpassR_, lowpassL_, lowpassR_;
+    Biquad highpassL_, highpassR_, lowpassL_, lowpassR_, presenceL_, presenceR_;
     Smoother on_, tone_;
 };
 
