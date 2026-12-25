@@ -1,6 +1,8 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ModuleGraph.h"
 
+#include "dsp/SaturationCurve.h"
+
 #include <cmath>
 
 namespace nefes::ui {
@@ -8,6 +10,7 @@ namespace {
 
 constexpr float kEqRangeDb = 15.0f, kEqLowHz = 20.0f, kEqHighHz = 20000.0f;
 constexpr float kMaxReduction = 20.0f;
+constexpr float kVoicePeak = 0.5f;   // of a phrase at the level the saturator works at; the edge of its graph
 
 // Analogue magnitudes in dB at r = f / f0, with the corner values of dsp/Eq.cpp.
 struct Shape { double n2, n1, n0, d2, d1, d0; };
@@ -34,24 +37,6 @@ double highShelfDb(double hz, double f0, double q, double gainDb)
 {
     const double a = std::pow(10.0, gainDb / 40.0), m = std::sqrt(a) / q;
     return magnitudeDb({a * a, a * m, a, 1.0, m, a}, hz / f0);
-}
-
-// The three curves and drive points of dsp/Saturator.cpp, scaled so that full level stays full level.
-float saturate(int type, float u)
-{
-    constexpr float bias = 0.46211716f;   // tanh(0.5)
-    if (type == 2) return std::erf(u);
-    const float t = std::tanh(u);
-    return type == 0 ? t : t * (1.0f - bias * bias) / (1.0f + t * bias);
-}
-
-float driveGain(int type, float percent)
-{
-    static constexpr std::array<std::array<float, 3>, 3> kPoints {{{1.386f, 3.53f, 7.35f}, {0.243f, 1.236f, 4.427f}, {1.961f, 6.754f, 18.31f}}};
-    const auto& d = kPoints[static_cast<std::size_t>(type)];
-    if (percent <= 15.0f) return 0.05f + (d[0] - 0.05f) * percent / 15.0f;
-    if (percent <= 50.0f) return d[0] * std::pow(d[1] / d[0], (percent - 15.0f) / 35.0f);
-    return d[1] * std::pow(d[2] / d[1], (percent - 50.0f) / 50.0f);
 }
 
 void baseline(juce::Graphics& g, juce::Rectangle<float> area, float y)
@@ -185,9 +170,9 @@ void ModuleGraph::paintEq(juce::Graphics& g, juce::Rectangle<float> area) const
 
 void ModuleGraph::paintSaturation(juce::Graphics& g, juce::Rectangle<float> area) const
 {
-    const int type = juce::jlimit(0, 2, values_.index(ParamId::satType));
-    const float gain = driveGain(type, values_.get(ParamId::satDrive)), mix = values_.get(ParamId::satMix) / 100.0f;
-    const float peak = juce::jmax(saturate(type, gain), -saturate(type, -gain));
+    const auto type = static_cast<std::size_t>(juce::jlimit(0, 2, values_.index(ParamId::satType)));
+    const float gain = kVoicePeak * saturation::driveFor(type, values_.get(ParamId::satDrive)), mix = values_.get(ParamId::satMix) / 100.0f;
+    const float peak = juce::jmax(saturation::shape(type, gain), -saturation::shape(type, -gain));
     const float halfWidth = area.getWidth() * 0.5f, halfHeight = area.getHeight() * 0.5f - 6.0f;
     const auto point = [&](float in, float out) {
         return juce::Point<float>(area.getCentreX() + in * halfWidth, area.getCentreY() - out * halfHeight);
@@ -202,7 +187,7 @@ void ModuleGraph::paintSaturation(juce::Graphics& g, juce::Rectangle<float> area
     constexpr int steps = 120;
     for (int i = 0; i <= steps; ++i) {
         const float in = 2.0f * static_cast<float>(i) / steps - 1.0f;
-        const auto p = point(in, in + mix * (saturate(type, gain * in) / peak - in));
+        const auto p = point(in, in + mix * (saturation::shape(type, gain * in) / peak - in));
         if (i > 0) curve.lineTo(p); else curve.startNewSubPath(p);
     }
     g.setColour(values_.on(ParamId::satOn) ? spec_.colour : colour::soft);

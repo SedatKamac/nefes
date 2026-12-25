@@ -2,7 +2,7 @@
 //
 //   nefes_render render in.wav out.wav ["text request"]   processes a file, latency removed
 //   nefes_render shots in.wav out-dir                     screenshots of the editor while the file plays
-//   nefes_render check                                    undo, A/B, project state, view choice, key guess, tail length
+//   nefes_render check                                    undo, A/B, project state, view choice, key guess, undo by hand, tail length
 #include "assist/Interpreter.h"
 #include "plugin/PluginEditor.h"
 #include "plugin/PluginProcessor.h"
@@ -10,6 +10,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -183,6 +184,123 @@ void checkKeyGuess()
     expect(q.isKeyGuessSettled(), "nor after loading the project");
 }
 
+template <typename T>
+void collect(juce::Component& root, std::vector<T*>& found)
+{
+    for (auto* child : root.getChildren()) {
+        if (auto* match = dynamic_cast<T*>(child)) found.push_back(match);
+        collect(*child, found);
+    }
+}
+
+template <typename T>
+T& control(juce::Component& editor, const char* title)
+{
+    std::vector<T*> all;
+    collect(editor, all);
+    for (auto* c : all) if (c->getTitle() == juce::String::fromUTF8(title)) return *c;
+    std::cerr << "No control " << title << '\n';
+    std::exit(1);
+}
+
+juce::MouseEvent mouseAt(juce::Component& c, juce::Point<float> at, juce::Point<float> down)
+{
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier,
+            juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, down, now, 1, at != down};
+}
+
+// Press, move up by `pixels` in steps, release; as slow as a quick hand.
+void drag(juce::Component& c, int pixels)
+{
+    const juce::Point<float> down(static_cast<float>(c.getWidth()) * 0.5f, 60.0f);
+    c.mouseDown(mouseAt(c, down, down));
+    for (int y = 0; y < pixels; y += 5) {
+        juce::Thread::sleep(10);
+        c.mouseDrag(mouseAt(c, down.translated(0.0f, static_cast<float>(-y - 5)), down));
+    }
+    c.mouseUp(mouseAt(c, down.translated(0.0f, static_cast<float>(-pixels)), down));
+}
+
+int undoAll(nefes::NefesProcessor& p)
+{
+    int steps = 0;
+    for (; p.canUndo(); ++steps) p.undo();
+    return steps;
+}
+
+// The controls of the real window, moved the way a hand moves them.
+void checkHandUndo(bool advanced)
+{
+    using namespace nefes;
+    std::cout << (advanced ? "      advanced view\n" : "      simple view\n");
+    NefesProcessor p;
+    p.setAdvancedView(advanced);
+    const auto value = [&p](const char* key) { return p.parameters().getRawParameterValue(key)->load(); };
+    const auto automate = [&p](const char* key, float v) { auto* x = p.parameters().getParameter(key); x->setValueNotifyingHost(x->convertTo0to1(v)); };
+    automate("satOn", 0.0f);
+    automate("tuneScale", 2.0f);
+    expect(!p.canUndo(), "automation adds no step");
+    NefesEditor window(p, p);
+
+    auto& reverb = control<ui::Knob>(window, advanced ? "Reverb Mix" : "Reverb");
+    const float mix = value("reverbMix");
+    drag(reverb, 40);
+    drag(reverb, 40);
+    const float dragged = value("reverbMix");
+    p.undo();
+    const float once = value("reverbMix");
+    expect(dragged > once && once > mix && p.canUndo(), "each drag is a step");
+    p.undo();
+    expect(juce::exactlyEqual(value("reverbMix"), mix) && !p.canUndo(), "and ends at the value before it");
+
+    drag(reverb, 0);
+    automate("delayMix", 33.0f);
+    expect(!p.canUndo(), "a click that changes nothing adds no step");
+
+    const juce::MouseWheelDetails notch {0.0f, 0.2f, false, false, false};
+    for (int i = 0; i < 5; ++i) { reverb.mouseWheelMove(mouseAt(reverb, {}, {}), notch); juce::Thread::sleep(20); }
+    for (int i = 0; i < 5; ++i) reverb.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    expect(undoAll(p) == 1 && juce::exactlyEqual(value("reverbMix"), mix), "a burst of wheel and arrows is one step");
+    reverb.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    juce::Thread::sleep(750);
+    reverb.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    expect(undoAll(p) == 2, "a pause starts a new one");
+    reverb.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    control<ui::Knob>(window, advanced ? "Delay Mix" : "Delay").keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    expect(undoAll(p) == 2, "so does another control");
+
+    auto& drive = control<ui::Knob>(window, advanced ? "Drive" : "Doygunluk");
+    const float before = value("satDrive");
+    drag(drive, 40);
+    expect(value("satDrive") > before && (value("satOn") > 0.5f) != advanced, advanced ? "a dial of a module that is off moves" : "a dial of a module that is off wakes it");
+    expect(undoAll(p) == 1 && juce::exactlyEqual(value("satDrive"), before) && value("satOn") < 0.5f, "which is one step");
+    drive.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    drive.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    expect(undoAll(p) == 1 && value("satOn") < 0.5f, "with the arrows, too");
+
+    auto& tune = control<ui::Toggle>(window, "Autotune");
+    tune.setToggleState(true, juce::sendNotificationSync);
+    expect(value("tuneOn") > 0.5f && p.canUndo(), "a switch is a step");
+    tune.setToggleState(false, juce::sendNotificationSync);
+    expect(value("tuneOn") < 0.5f && !p.canUndo(), "and none when it is switched straight back");
+
+    control<ui::MenuChoice>(window, "Şarkının dizisi").select(1);
+    expect(undoAll(p) == 1 && juce::roundToInt(value("tuneScale")) == 2, "a menu choice is a step");
+    if (!advanced) {
+        control<ui::StrengthSlider>(window, "Autotune sertliği").keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+        expect(value("tuneOn") > 0.5f && undoAll(p) == 1 && value("tuneOn") < 0.5f, "the autotune slider and the switch it turns on are one step");
+    }
+
+    p.applyStyle("lofi");
+    p.ask("reverb azalt");
+    expect(undoAll(p) == 2, "a style or a request is one step");
+    reverb.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    p.applyStyle("drill");
+    reverb.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    expect(undoAll(p) == 3, "and ends a burst");
+}
+
 int checkSession()
 {
     const auto drive = [](nefes::NefesProcessor& p) { return p.parameters().getRawParameterValue("satDrive")->load(); };
@@ -223,16 +341,9 @@ int checkSession()
     expect(p.getTailLengthSeconds() > 1.0 && p.getTailLengthSeconds() <= 60.0, "tail length is sensible");
     checkView();
     checkKeyGuess();
+    checkHandUndo(false);
+    checkHandUndo(true);
     return failures == 0 ? 0 : 1;
-}
-
-template <typename T>
-void collect(juce::Component& root, std::vector<T*>& found)
-{
-    for (auto* child : root.getChildren()) {
-        if (auto* match = dynamic_cast<T*>(child)) found.push_back(match);
-        collect(*child, found);
-    }
 }
 
 // The real plugin with a key guess that the photographer decides.
@@ -434,7 +545,8 @@ private:
         {15, "s14-large", [this] { size(1.0); ask("bana travis scott gibi vokal yap, C# minör"); click("Görünüm"); }},
         {150, "a01-advanced", [this] { auditKeyboard(); click("Reverb ayrıntıları"); set("tuneScale", 0); }},
         {20, "a02-asks-for-key", [this] { set("tuneScale", 2); size(0.7); }},
-        {15, "a03-small", [this] { size(2.0); }},
+        {15, "a03-small", [this] { size(1.0); click("Saturation ayrıntıları"); }},
+        {30, "a05-saturation", [this] { size(2.0); }},
         {15, "a04-large", [this] { size(0.8); click("Görünüm"); }},
         {30, "s15-back-at-80", [this] { moveIntoFixedHost(); }},
         {40, "f01-host-keeps-its-window", [this] { processor_.setAdvancedView(false); }},

@@ -10,7 +10,7 @@ namespace nefes {
 
 namespace {
 constexpr int kParameterVersion = 1;
-constexpr std::size_t kMaxUndo = 50;
+constexpr std::size_t kMaxUndo = 100;
 constexpr int kListenPollMs = 100;
 constexpr double kMaxTailSeconds = 60.0;
 const juce::Identifier kStateTag {"NefesState"}, kBaseTag {"StyleValues"},
@@ -66,7 +66,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout NefesProcessor::createLayout
 NefesProcessor::NefesProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo())
                                       .withOutput("Output", juce::AudioChannelSet::stereo())),
-      apvts_(*this, nullptr, "Parameters", createLayout())
+      apvts_(*this, nullptr, "Parameters", createLayout()),
+      handEdits_(*this, [this] { beforeEdit_ = capture(); },
+                 [this](const HandEdits::Touched& touched, bool continues) { finishHandEdit(touched, continues); })
 {
     for (const ParamInfo& p : kParams) {
         raw_[static_cast<std::size_t>(p.id)] = apvts_.getRawParameterValue(p.key);
@@ -193,6 +195,7 @@ Meters NefesProcessor::meters() const
 
 void NefesProcessor::writeParameters(const ParamValues& values)
 {
+    const HandEdits::Pause pause(handEdits_);
     const ParamValues before = currentValues();
     for (const ParamInfo& p : kParams) {
         if (nearlyEqual(p.id, before.get(p.id), values.get(p.id)) && p.kind == ParamKind::continuous) continue;
@@ -224,10 +227,36 @@ void NefesProcessor::restore(const Snapshot& s)
 
 void NefesProcessor::pushUndo()
 {
-    Snapshot now = capture();
+    handEdits_.breakBurst();
+    pushUndo(capture());
+}
+
+void NefesProcessor::pushUndo(Snapshot before)
+{
     const juce::ScopedLock lock(stateLock_);
     if (undo_.size() == kMaxUndo) undo_.erase(undo_.begin());
-    undo_.push_back(std::move(now));
+    undo_.push_back(std::move(before));
+}
+
+void NefesProcessor::finishHandEdit(const HandEdits::Touched& touched, bool continues)
+{
+    // Only what the hand touched counts: automation may move other parameters at the same time.
+    inBurst_ = continues ? inBurst_ | touched : touched;
+    const ParamValues now = currentValues();
+    const auto differs = [&](const ParamValues& from) {
+        for (std::size_t i = 0; i < kNumParams; ++i)
+            if (inBurst_[i] && !juce::exactlyEqual(now.v[i], from.v[i])) return true;
+        return false;
+    };
+    if (continues && burstHasStep_) {
+        const juce::ScopedLock lock(stateLock_);
+        if (undo_.empty() || differs(undo_.back().values)) return;
+        undo_.pop_back();   // back where the burst began, for example a switch clicked twice
+        burstHasStep_ = false;
+        return;
+    }
+    burstHasStep_ = differs(beforeEdit_.values);
+    if (burstHasStep_) pushUndo(beforeEdit_);
 }
 
 // Tells the host that there is something to save although no parameter moved.
@@ -319,6 +348,7 @@ bool NefesProcessor::isStyleEdited() const
 
 void NefesProcessor::undo()
 {
+    handEdits_.breakBurst();
     Snapshot last;
     {
         const juce::ScopedLock lock(stateLock_);
@@ -331,6 +361,7 @@ void NefesProcessor::undo()
 
 void NefesProcessor::toggleSlot()
 {
+    handEdits_.breakBurst();
     const Snapshot now = capture();
     Snapshot next = now;   // B starts as a copy of A
     {

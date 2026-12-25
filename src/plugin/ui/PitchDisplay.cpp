@@ -8,7 +8,7 @@ namespace nefes::ui {
 namespace {
 
 constexpr float kLane = 12.0f;            // pixels per semitone: enough for two neighbouring labels
-constexpr int kLegendHeight = 22;         // the view keeps the voice below the legend
+constexpr int kLegendHeight = 22;         // its own row above the plot, so it never covers a note
 constexpr float kGlide = 0.12f;
 constexpr int kKeysWidth = 40;
 constexpr float kMaxStep = 2.5f;          // semitones per frame; larger jumps start a new line
@@ -33,7 +33,7 @@ const PitchDisplay::Point& PitchDisplay::at(int age) const
     return history_[static_cast<std::size_t>((newest_ - age + kPoints) % kPoints)];
 }
 
-juce::Rectangle<int> PitchDisplay::plotArea() const { return getLocalBounds().withTrimmedLeft(kKeysWidth); }
+juce::Rectangle<int> PitchDisplay::plotArea() const { return getLocalBounds().withTrimmedLeft(kKeysWidth).withTrimmedTop(kLegendHeight); }
 
 float PitchDisplay::xFor(int age) const
 {
@@ -43,13 +43,13 @@ float PitchDisplay::xFor(int age) const
 
 float PitchDisplay::yFor(float note) const
 {
-    return static_cast<float>(getHeight() + kLegendHeight) * 0.5f - (note - centre_) * kLane;
+    return plotArea().toFloat().getCentreY() - (note - centre_) * kLane;
 }
 
 bool PitchDisplay::followVoice(float note)
 {
     // The view follows once the voice comes within a semitone of the edge.
-    const float inner = static_cast<float>(getHeight() - kLegendHeight) * 0.5f / kLane - 1.0f;
+    const float inner = static_cast<float>(plotArea().getHeight()) * 0.5f / kLane - 1.0f;
     if (note > 0.0f && std::abs(note - goal_) > inner)
         goal_ = std::round(note - std::copysign(inner * 0.5f, note - goal_));
     const float distance = goal_ - centre_;
@@ -81,26 +81,26 @@ void PitchDisplay::refresh(const Meters& m, const Setup& setup)
 
     const bool moved = followVoice(p.sung);
     if (setupChanged || moved || targetChanged) repaint();
-    else if (hadVoice || voicedInHistory_ > 0) repaint(plotArea());   // silent and empty: nothing to do
+    else if (hadVoice || voicedInHistory_ > 0) repaint(getLocalBounds().withTrimmedLeft(kKeysWidth));   // silent and empty: nothing to do
 }
 
 PitchDisplay::NoteSpan PitchDisplay::visibleNotes() const
 {
-    const float top = centre_ + yFor(centre_) / kLane;
-    return {juce::roundToInt(std::floor(top - static_cast<float>(getHeight()) / kLane)), juce::roundToInt(std::ceil(top))};
+    const float half = static_cast<float>(plotArea().getHeight()) * 0.5f / kLane;
+    return {juce::roundToInt(std::floor(centre_ - half)), juce::roundToInt(std::ceil(centre_ + half))};
 }
 
 void PitchDisplay::paint(juce::Graphics& g)
 {
-    g.fillAll(colour::ground);
-    paintLanes(g);
-    paintLegend(g);   // under the voice, so it never hides a note
-    if (voicedInHistory_ > 0) {
+    g.fillAll(colour::plane);
+    paintLegend(g);
+    {
         juce::Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(plotArea());
-        paintVoice(g);
-    } else {
-        paintEmpty(g);
+        g.fillAll(colour::ground);
+        paintLanes(g);
+        if (voicedInHistory_ > 0) paintVoice(g);
+        else paintEmpty(g);
     }
     if (g.getClipBounds().getX() < kKeysWidth) paintKeys(g);
 }
@@ -127,15 +127,12 @@ void PitchDisplay::paintLanes(juce::Graphics& g) const
 void PitchDisplay::paintKeys(juce::Graphics& g) const
 {
     const auto [low, high] = visibleNotes();
-    g.setColour(colour::plane);
-    g.fillRect(0, 0, kKeysWidth, getHeight());
-
     for (int note = low; note <= high; ++note) {
         const bool used = isInScale(setup_.key, setup_.scale, note);
         const auto key = juce::Rectangle<float>(0.0f, yFor(static_cast<float>(note)) - kLane * 0.5f,
                                                 static_cast<float>(kKeysWidth), kLane);
         // A label cut by the edge is worse than none.
-        if (key.getY() < 0.0f || key.getBottom() > static_cast<float>(getHeight())) continue;
+        if (key.getY() < static_cast<float>(plotArea().getY()) || key.getBottom() > static_cast<float>(getHeight())) continue;
         const bool target = note == targetNote_;
         if (target) {
             g.setColour(colour::turquoise);
@@ -195,11 +192,9 @@ void PitchDisplay::paintVoice(juce::Graphics& g) const
 
 void PitchDisplay::paintLegend(juce::Graphics& g) const
 {
-    auto area = plotArea().removeFromTop(kLegendHeight).reduced(8, 3);
+    auto area = getLocalBounds().withTrimmedLeft(kKeysWidth).removeFromTop(kLegendHeight).withTrimmedBottom(4);
     const auto entry = [&](const char* name, juce::Colour c) {
         const auto cell = area.removeFromLeft(27 + juce::GlyphArrangement::getStringWidthInt(font(size::label), tr(name)));
-        g.setColour(colour::ground);
-        g.fillRect(cell);
         g.setColour(c);
         g.fillRect(cell.getX() + 2, cell.getCentreY() - 1, 14, 3);
         drawText(g, tr(name), cell.withTrimmedLeft(21), colour::text, size::label);
@@ -215,8 +210,6 @@ void PitchDisplay::paintLegend(juce::Graphics& g) const
         text << "   " << (cents > 0 ? "+" : "") << cents << " cent";
     }
     const auto cell = area.removeFromRight(6 + juce::GlyphArrangement::getStringWidthInt(font(size::section, true), text));
-    g.setColour(colour::ground);
-    g.fillRect(cell);
     drawText(g, text, cell, colour::text, size::section, juce::Justification::centredRight, true);
 }
 

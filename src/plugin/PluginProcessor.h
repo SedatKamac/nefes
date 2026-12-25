@@ -1,6 +1,7 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "HandEdits.h"
 #include "UiBridge.h"
 #include "dsp/Chain.h"
 
@@ -83,6 +84,8 @@ private:
     Snapshot capture() const;
     void restore(const Snapshot&);
     void pushUndo();
+    void pushUndo(Snapshot);
+    void finishHandEdit(const HandEdits::Touched&, bool continues);
     void markProjectChanged();
     void writeParameters(const ParamValues&);
     void prepareChain();
@@ -111,6 +114,11 @@ private:
     bool otherSlotUsed_ = false;
     std::atomic<bool> advancedView_ {false}, keyGuessSettled_ {false};   // of the project, not of a setting
     VocalAnalysis analysis_ {};
+
+    Snapshot beforeEdit_;          // when the current hand edit began
+    bool burstHasStep_ = false;    // the top of undo_ belongs to the burst that is going on
+    HandEdits::Touched inBurst_;   // everything it has moved so far
+    HandEdits handEdits_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NefesProcessor)
 };

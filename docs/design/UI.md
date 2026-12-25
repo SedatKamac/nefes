@@ -65,10 +65,10 @@ The choice of view belongs to the project: it is saved with it, is no parameter,
 
 ## Layout, one scale transform from 70% to 200%
 
-    Simple, 840 x 590
+    Simple, 840 x 610
     0-52     wordmark | Geri al | A B | Sesimi dinle | Basit Gelişmiş
     60-140   prompt (paper) + Uygula, reply line under it
-    140-578  styles (178, rows of 40) | autotune, below it the five dials | in/out (82)
+    140-598  styles (178, rows of 40) | autotune, below it the five dials | in/out (82)
 
     Advanced, 1088 x 660
     0-88     wordmark | prompt + Uygula | Geri al | A B | Sesimi dinle | Basit Gelişmiş, reply line under it
@@ -91,13 +91,16 @@ user's scale comes back with the other view.
 - **Autotune:** off (raw line only), on without a scale (a saffron row asks for the key and
   offers Majör, Minör or "Kromatik kalsın"; the pitch display gets shorter and is never covered),
   in the simple view it asks in plain words without buttons),
-  on with a scale (scale lanes, target lane lit), no voice yet (one sentence saying what will appear).
+  on with a scale (scale lanes, target lane lit; legend and note name have their own row, the plot shows only the voice), no voice yet (one sentence saying what will appear).
 - **Key offer:** when the key heard in the singing is certain and is not the chosen one, a row in both views says
   "Tonun A minör gibi duruyor." with Kullan and a cross. It only shows while autotune is on. The relative major or
   minor counts as the same key. Using it is one undo step. Using it, closing it, or choosing a key while it is
   open settles the matter for this project: it does not come back, also not after undo or reopening.
 - **Modules:** on (filled node), off (hollow node, knobs turn grey but still work).
-- **Undo:** disabled when there is nothing to undo.
+- **Undo:** disabled when there is nothing to undo. It takes back requests, styles, key offers, Sesimi dinle and every change
+  made by hand. One drag is one step; wheel notches, arrow keys and clicks on the same control less than 0.7 s apart are one
+  step together. A dial that also switches its module on is one step. Automation makes none. The view is not part of it.
+  Controls report nothing: `HandEdits` watches the parameter gestures that only the window opens.
 - **Delay:** synced shows a note value, free shows milliseconds; the unused one is disabled.
 
 ## Interaction

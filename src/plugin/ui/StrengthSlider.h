@@ -26,7 +26,6 @@ public:
     bool keyPressed(const juce::KeyPress&) override;
     double proportionOfLengthToValue(double p) override { return juce::Slider::proportionOfLengthToValue(1.0 - p); }
     double valueToProportionOfLength(double v) override { return 1.0 - juce::Slider::valueToProportionOfLength(v); }
-    void startedDragging() override;   // every gesture of the user, also wheel and keys
     void focusGained(FocusChangeType) override { repaint(); }
     void focusLost(FocusChangeType) override { repaint(); }
 

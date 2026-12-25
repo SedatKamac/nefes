@@ -34,7 +34,7 @@ private:
     struct Point { float sung = 0.0f, corrected = 0.0f; };   // MIDI notes, 0 = no voice
 
     const Point& at(int age) const;               // 0 = newest
-    juce::Rectangle<int> plotArea() const;
+    juce::Rectangle<int> plotArea() const;        // the voice and nothing else
     float xFor(int age) const;
     float yFor(float note) const;
     bool followVoice(float note);                 // true if the visible range moved

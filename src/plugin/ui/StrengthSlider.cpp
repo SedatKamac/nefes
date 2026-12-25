@@ -20,6 +20,8 @@ StrengthSlider::StrengthSlider(juce::AudioProcessorValueTreeState& state, std::f
     setHelpText(names.tip);
     setWantsKeyboardFocus(true);
     setRepaintsOnMouseActivity(true);
+    // Every gesture of the user, also wheel and keys. The attachment has opened its own by then, so both are one step.
+    onDragStart = [this] { if (dimmed_) turnOn_(); };
     textFromValueFunction = [](double v) { return formatValue(ParamId::tuneSpeed, static_cast<float>(v)); };
 }
 
@@ -28,11 +30,6 @@ void StrengthSlider::setDimmed(bool dimmed)
     if (dimmed_ == dimmed) return;
     dimmed_ = dimmed;
     repaint();
-}
-
-void StrengthSlider::startedDragging()
-{
-    if (dimmed_) turnOn_();
 }
 
 juce::Rectangle<int> StrengthSlider::trackArea() const

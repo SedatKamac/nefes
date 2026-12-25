@@ -93,8 +93,10 @@ void Knob::onParameter(float value)
 
 void Knob::setValue(float value)
 {
+    attachment_.beginGesture();   // around both, so that waking the module is part of the same step
     wakeModule();
-    attachment_.setValueAsCompleteGesture(value);
+    attachment_.setValueAsPartOfGesture(value);
+    attachment_.endGesture();
 }
 
 void Knob::setProportion(float p) { setValue(parameter_.convertFrom0to1(juce::jlimit(0.0f, 1.0f, p))); }

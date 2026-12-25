@@ -25,7 +25,7 @@ constexpr std::array<const char*, 6> kExamples {
 PromptBar::PromptBar(UiBridge& bridge)
     : bridge_(bridge),
       apply_(tr("Uygula"), tr("Yazdığını ayarlara çevirir. Enter da aynı işi yapar."), ActionButton::Style::primary),
-      undo_(tr("Geri al"), tr("Son metin isteğini, stil veya ton değişimini geri alır."), ActionButton::Style::plain),
+      undo_(tr("Geri al"), tr("Son değişikliği geri alır: bir istek, bir stil ya da elinle çevirdiğin bir düğme."), ActionButton::Style::plain),
       slot_("A", "B", tr("A/B karşılaştırma"),
             tr("İki ayrı ayar arasında geçiş yapar; hangisinin daha iyi olduğunu kulağınla karşılaştır."), PairSwitch::Weight::choice),
       listen_(tr("Sesimi dinle"), tr("Birkaç saniye şarkı söyle; giriş seviyesi ve gate senin sesine göre ayarlansın."), ActionButton::Style::plain),

@@ -1,16 +1,19 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Saturator.h"
 
+#include "SaturationCurve.h"
+
 #include <utility>
 
 namespace nefes {
+
+using namespace saturation;
 
 namespace {
 constexpr int kUpdateEvery = 16;
 constexpr double kDcBlockHz = 7.0;
 constexpr double kToneHz = 10000.0, kToneQ = 0.6;
 constexpr float kTopLossDb = 3.0f;       // Tape at full drive
-constexpr float kTubeBias = 0.46211716f;   // tanh(0.5): the resting point on the curve
 constexpr float kWorkingDb = -18.0f;           // phrase level the curves are tuned for
 constexpr double kReferenceRms = 0.12589254;   // the same as a gain
 
@@ -28,36 +31,6 @@ constexpr float kFollow = 0.8f, kMostUp = 15.0f, kMostDown = -9.0f;
 // the real one; it listens only while somebody sings and is far too slow to pump.
 constexpr double kListenMs = 700.0;
 constexpr float kSingingDb = -16.0f, kMostTrimDb = 6.0f;
-
-enum : std::size_t { tape, tube, hard };
-
-// Unit-gain curves; the drive goes into u.
-float shape(std::size_t type, float u) noexcept
-{
-    if (type != hard) {
-        const float t = std::tanh(u);
-        if (type == tape) return t;
-        // tanh(u + 0.5) - tanh(0.5) by the addition theorem: exactly zero at rest.
-        return t * (1.0f - kTubeBias * kTubeBias) / (1.0f + t * kTubeBias);
-    }
-    // A tight knee whose harmonics still die out fast, unlike u / (1 + u^4)^(1/4).
-    return std::erf(u);
-}
-
-// Input gains solved for the THD table in docs/design/MIX.md at these settings.
-constexpr std::size_t kPoints = 4;
-constexpr float kPercent[kPoints] = {15.0f, 30.0f, 50.0f, 100.0f}, kNearlyClean = 0.05f;
-constexpr float kDrive[3][kPoints] = {
-    {3.125f, 4.89f, 6.968f, 12.65f}, {1.106f, 2.14f, 3.71f, 12.39f}, {4.406f, 6.496f, 9.357f, 18.02f}};
-
-float driveFor(std::size_t type, float percent) noexcept
-{
-    const float* d = kDrive[type];
-    if (percent <= kPercent[0]) return kNearlyClean + (d[0] - kNearlyClean) * percent / kPercent[0];
-    std::size_t i = 1;
-    while (i + 1 < kPoints && percent > kPercent[i]) ++i;
-    return d[i - 1] * std::pow(d[i] / d[i - 1], (percent - kPercent[i - 1]) / (kPercent[i] - kPercent[i - 1]));
-}
 
 // Output gain that keeps the RMS of a voice at -18 dBFS. Speech amplitudes are
 // close to a Laplace distribution, so integrate the curve over that.

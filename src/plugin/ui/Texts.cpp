@@ -58,7 +58,7 @@ Raw rawText(ParamId id)
 
     case P::satOn: return {"Saturation", "Saturation", "Sese sıcaklık ve doku ekler."};
     case P::satType: return {"Karakter", "Saturation karakteri", "Tape yumuşak ve sıcak, Tube dolgun, Hard kirli ve agresif."};
-    case P::satDrive: return {"Drive", "Drive", "Doygunluğun gücü: azı sıcaklık, çoğu duyulur bir kırılma verir."};
+    case P::satDrive: return {"Drive", "Drive", "Doygunluğun gücü: azı sıcaklık, çoğu duyulur bir kırılma verir. Ses yüksekliği aynı kalır."};
     case P::satMix: return {"Mix", "Saturation Mix", "Doygun sesle temiz sesi karıştırır; sözler bulanıklaşırsa azalt."};
 
     case P::doublerOn: return {"Doubler", "Doubler", "Aynı sözü birkaç kez söylemişsin gibi sesi kalınlaştırır."};
@@ -80,7 +80,7 @@ Raw rawText(ParamId id)
     case P::reverbDecay: return {"Decay", "Reverb Decay", "Mekânın sönme süresi: kısası yakın, uzunu büyük ve uzak duyulur."};
     case P::reverbPreDelay: return {"Pre-Delay", "Reverb Pre-Delay", "Reverb başlamadan önceki boşluk; artırınca sözler önde ve net kalır."};
     case P::reverbTone: return {"Tone", "Reverb Tone", "Mekânın rengi: düşüğü koyu, yükseği parlak."};
-    case P::reverbDuck: return {"Duck", "Reverb Duck", "Sen söylerken reverb'ü kısar, cümle bitince açar."};
+    case P::reverbDuck: return {"Duck", "Reverb Duck", "Sen söylerken reverb'ü kendiliğinden kısar, cümle bitince açar: yükseği sözleri öne alır, 0 kapatır."};
     case P::reverbMix: return {"Mix", "Reverb Mix", "Reverb'ün seviyesi; kuru sesin kendisi değişmez."};
 
     case P::limiterOn: return {"Limiter", "Limiter", "Ani tepeleri yakalar, çıkışın bozulmasını önler."};
@@ -117,7 +117,7 @@ ControlText simpleText(ParamId id)
     static constexpr Words kWords[] {
         {P::eqAirGain, "Parlaklık", "Sağa çevirince ses parlak ve net, sola çevirince koyu ve yumuşak olur."},
         {P::compMix, "Kompresör", "Bağırdığın ve fısıldadığın yerleri birbirine yaklaştırır. %0 hiç, %100 seçtiğin stilin tam ayarı."},
-        {P::satDrive, "Doygunluk", "Azı sesi ısıtır ve kalınlaştırır, çoğu kırıp kirletir (saturation)."},
+        {P::satDrive, "Doygunluk", "Azı sesi ısıtır ve kalınlaştırır, çoğu kırıp kirletir (saturation). Ses yüksekliği aynı kalır."},
         {P::delayMix, "Delay", "Sözlerin arkasına tekrar eden yankı koyar; şarkının temposuna uyar."},
         {P::reverbMix, "Reverb", "Sesi bir odanın veya salonun içindeymiş gibi duyurur."},
         {P::reverbDuck, "Söylerken reverb kısılsın", "Sen söylerken reverb kendiliğinden geri çekilir, susunca dolar; sözler net kalır. Miktarı Gelişmiş'te Reverb Duck."},
