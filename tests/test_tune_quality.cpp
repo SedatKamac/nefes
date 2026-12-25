@@ -19,7 +19,7 @@ struct Heard { double missed = 0, octave = 0, dropouts = 0; };
 Heard listen(const sung::Character& voice, bool live)
 {
     int frames = 0, missed = 0, octave = 0, dropouts = 0;
-    for (unsigned seed : {71u, 72u, 73u, 74u}) {
+    for (unsigned seed = 71; seed < 87; ++seed) {      // single takes range from 3 to 30 % missed
         const auto take = sung::sing(voice, sung::melody(static_cast<int>(seed) % 12, sung::majorSteps(), voice.low, voice.high, 64, seed), 8, seed);
         PitchDetector d;
         d.prepare(take.fs, 65, 1100, live ? 0 : 3);
@@ -47,7 +47,7 @@ TEST(TuneQuality, breathyVoicesAreFollowed)
     for (bool live : {false, true}) {
         const Heard h = listen({.name = "breathy", .low = 53, .high = 70, .breath = 0.15}, live);
         std::printf("  [measured] breathy: %.1f %% missed, %.2f %% octave errors, %.1f dropouts/s\n", h.missed, h.octave, h.dropouts);
-        EXPECT_LE(h.missed, 19);
+        EXPECT_LE(h.missed, 17);
         EXPECT_LE(h.octave, 1.5);
         EXPECT_LE(h.dropouts, 3);
     }

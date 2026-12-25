@@ -398,34 +398,56 @@ TEST(Tuner, hardTuneFlattensVibratoAndSlowTuneKeepsIt)
 
 TEST(Tuner, fastSyllablesWithConsonantsAreTuned)
 {
-    // Seven syllables a second, falling pitch, changing vowels, an "s" before each one.
-    const auto inSyllable = [](double t) { return std::fmod(t * 7, 1.0); };
-    const auto envelope = [&](double t) {
-        const double u = inSyllable(t);
-        return std::clamp((u - 0.28) / 0.1, 0.0, 1.0) * std::clamp((0.98 - u) / 0.13, 0.0, 1.0);
-    };
-    const auto hz = [&](double t) { return 118 * std::exp2((3 * std::sin(std::floor(t * 7) * 1.7) - 2.5 * inSyllable(t)) / 12); };
-    auto x = voice::sing({.seconds = 3, .hz = hz, .gain = envelope,
-                          .vowel = [](double t) { return static_cast<int>(t * 7) % 2 ? voice::kAh : voice::kEe; },
-                          .jitter = 0.005, .shimmer = 0.04, .breath = 0.03});
-    const auto hiss = voice::hiss(static_cast<int>(x.size()), 0.05);
-    for (std::size_t i = 0; i < x.size(); ++i)
-        if (inSyllable(static_cast<double>(i) / 48000) < 0.25) x[i] += hiss[i];
-    const auto y = run(x, tuned());
-    std::vector<double> before, after;
-    for (int k = 0; k < 20; ++k) {
-        const double t = (k + 0.66) / 7;
-        const int at = static_cast<int>(t * 48000);
-        const double near = nearestNoteHz(hz(t));
-        const auto off = [&](const Samples& s) { return std::abs(cents(measure::pitchNear(s, at, 0.05, near, 48000, 160), near)); };
-        // Either neighbour is a legal note while the pitch falls through the midpoint.
-        before.push_back(off(x));
-        after.push_back(std::min(off(y), std::abs(off(y) - 100)));
+    // Seven syllables a second, changing vowels, an "s" before each one. Many different notes
+    // and voices: a single take says more about its random numbers than about the tuner.
+    struct Case { double slide, wholePercent, onNotePercent; };     // semitones the pitch falls per syllable
+    // Version 0.1 kept 86 % of the level syllables on one note. A slide of 2.5 semitones has no
+    // single right note (0.1: 28 %, now 4 % stay on one), so there it only has to sound on notes.
+    for (const Case c : {Case {0, 93, 97}, Case {1, 68, 92}, Case {2.5, 0, 75}}) {
+        int syllables = 0, whole = 0, windows = 0, onNote = 0;
+        for (unsigned seed = 1; seed <= 4; ++seed) {
+            std::mt19937 rng(seed * 77 + 5);
+            std::vector<double> centre;         // within 35 cents of a note
+            for (int k = 0; k < 22; ++k) {
+                const double note = 45 + static_cast<double>(rng() % 12);
+                centre.push_back(note + (static_cast<double>(rng() % 71) - 35) * 0.01);
+            }
+            const auto inSyllable = [](double t) { return std::fmod(t * 7, 1.0); };
+            const auto midi = [&](double t) { return centre[static_cast<std::size_t>(t * 7)] - c.slide * (inSyllable(t) - 0.63); };
+            const auto hz = [&](double t) { return 440 * std::exp2((midi(t) - 69) / 12); };
+            auto x = voice::sing({.seconds = 3, .hz = hz,
+                                  .gain = [&](double t) {
+                                      const double u = inSyllable(t);
+                                      return std::clamp((u - 0.28) / 0.1, 0.0, 1.0) * std::clamp((0.98 - u) / 0.13, 0.0, 1.0);
+                                  },
+                                  .vowel = [](double t) { return static_cast<int>(t * 7) % 2 ? voice::kAh : voice::kEe; },
+                                  .jitter = 0.005, .shimmer = 0.04, .breath = 0.03, .seed = seed});
+            const auto hiss = voice::hiss(static_cast<int>(x.size()), 0.05, seed + 1000);
+            for (std::size_t i = 0; i < x.size(); ++i)
+                if (inSyllable(static_cast<double>(i) / 48000) < 0.25) x[i] += hiss[i];
+            const auto y = run(x, tuned());
+            EXPECT_LE(measure::peakSecondDifference(y, 0, 140000), 1.5 * measure::peakSecondDifference(x, 0, 140000)) << seed;
+            for (int k = 0; k < 20; ++k) {
+                bool same = true;
+                double first = 0;
+                for (int w = 0; w < 7; ++w) {
+                    const double t = (k + 0.45 + w * 0.0667) / 7;
+                    const double heard = midi(t) + cents(measure::pitchNear(y, static_cast<int>(t * 48000), 0.03, hz(t), 48000, 160), hz(t)) / 100;
+                    const double note = std::round(heard), off = std::abs(heard - note);
+                    if (w == 0) first = note;
+                    same = same && note == first && off < 0.2;
+                    onNote += off < 0.15;
+                    ++windows;
+                }
+                whole += same;
+                ++syllables;
+            }
+        }
+        const double wholeShare = 100.0 * whole / syllables, onNoteShare = 100.0 * onNote / windows;
+        std::printf("  [measured] fast syllables sliding %.1f st: %.1f %% on one note throughout, %.1f %% of the time on a note\n", c.slide, wholeShare, onNoteShare);
+        EXPECT_GE(wholeShare, c.wholePercent) << c.slide;
+        EXPECT_GE(onNoteShare, c.onNotePercent) << c.slide;
     }
-    report("fast syllables, off note before, median cents", percentile(before, 0.5));
-    report("fast syllables, off note after, median cents", percentile(after, 0.5));
-    EXPECT_LE(percentile(after, 0.5), 5);
-    EXPECT_LE(measure::peakSecondDifference(y, 0, 140000), 1.5 * measure::peakSecondDifference(x, 0, 140000));
 }
 
 TEST(Tuner, amountScalesCents)
