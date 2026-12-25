@@ -7,6 +7,7 @@
 
 #include "dsp/Params.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -51,7 +52,12 @@ private:
     void startSyllable(double pitch) noexcept;
     void judgeOpening(double pitch) noexcept;
     void updateNote(double pitch) noexcept;
-    void hear(double pitch) noexcept;
+    void hear(double pitch) noexcept
+    {
+        history_[static_cast<std::size_t>(write_)] = pitch;
+        write_ = (write_ + 1) % kHistory;
+        heard_ = std::min(heard_ + 1, kHistory);
+    }
 
     struct Span { double mean = 0, low = 0, high = 0; };
     static constexpr int kHistory = 160;

@@ -14,14 +14,10 @@ constexpr unsigned degrees(std::initializer_list<int> list)
     return m;
 }
 constexpr std::array<unsigned, 8> kScales {
-    0xfff,
-    degrees({0, 2, 4, 5, 7, 9, 11}),
-    degrees({0, 2, 3, 5, 7, 8, 10}),
-    degrees({0, 2, 3, 5, 7, 8, 11}),
-    degrees({0, 2, 4, 7, 9}),
-    degrees({0, 3, 5, 7, 10}),
-    degrees({0, 2, 3, 5, 7, 9, 10}),
-    degrees({0, 1, 3, 5, 7, 8, 10}),
+    0xfff, degrees({0, 2, 4, 5, 7, 9, 11}),
+    degrees({0, 2, 3, 5, 7, 8, 10}), degrees({0, 2, 3, 5, 7, 8, 11}),
+    degrees({0, 2, 4, 7, 9}), degrees({0, 3, 5, 7, 10}),
+    degrees({0, 2, 3, 5, 7, 9, 10}), degrees({0, 1, 3, 5, 7, 8, 10}),
 };
 
 constexpr double kMargin = 0.20;            // semitones past the midpoint before a switch counts
@@ -29,7 +25,7 @@ constexpr double kDecisive = 0.80, kDecisiveSlow = 0.95;    // this far past the
 constexpr double kHoldGap = 0.080;          // seconds a note survives a consonant
 constexpr double kAverageTime = 0.060;      // removes vibrato from the note decision
 constexpr double kSettleTime = 0.015;
-constexpr double kArrived = 0.35, kRestTime = 0.015;    // at rest this near to another note, this long
+constexpr double kArrived = 0.35, kRestTime = 0.020;    // at rest this near to another note, this long
 constexpr double kClear = 0.35;             // nearer to the midpoint than this, a move may be a vibrato crest
 constexpr double kUnclearTime = 0.045;
 
@@ -43,7 +39,7 @@ constexpr double kLanding = 0.035;          // seconds; decay of a typical scoop
 constexpr double kStill = 4.0;              // semitones per second; slower is not a scoop
 constexpr double kFarthestLanding = 1.5, kOpeningOver = 0.020;
 
-constexpr double kVibratoHold = 0.050;      // longer than a vibrato crest
+constexpr double kVibratoHold = 0.060;      // longer than a vibrato crest
 
 // Held notes: the note is judged again on the centre of what is being sung.
 constexpr double kMoved = 0.50;             // the centre moved this far: another note, judge afresh
@@ -225,14 +221,8 @@ void PitchCorrector::judgeHeldNote() noexcept
     }
 }
 
-void PitchCorrector::hear(double pitch) noexcept
-{
-    history_[static_cast<std::size_t>(write_)] = pitch;
-    write_ = (write_ + 1) % kHistory;
-    heard_ = std::min(heard_ + 1, kHistory);
-}
-
-// Least-squares slope of the newest pitches, semitones per second.
+// Least-squares slope of the newest pitches, semitones per second, less what jitter alone
+// could cause.
 double PitchCorrector::slope() const noexcept
 {
     const int n = std::min(slopeFrames_, heard_);

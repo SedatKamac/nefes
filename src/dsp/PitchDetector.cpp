@@ -17,11 +17,11 @@ constexpr int kHopSteps = 24;                 // 2 ms at the analysis rate
 constexpr float kOctaveCost = 0.06f;          // favours the shorter of two equal periods
 constexpr float kRankCost = 0.15f;            // the same, when short-listing at coarse resolution
 constexpr float kJumpCost = 0.7f;             // per octave of movement between frames
-constexpr float kNoisy = 0.05f;               // aperiodicity from which a frame counts as unclear
-constexpr float kNoisyOctaveCost = 0.4f;      // added octave cost per unit of aperiodicity beyond that
-constexpr float kRegisterCost = 0.6f, kRegisterWidth = 0.5f;    // octaves around the usual pitch are free
+constexpr float kNoisy = 0.03f;               // aperiodicity from which a frame counts as unclear
+constexpr float kNoisyOctaveCost = 0.9f;      // added octave cost per unit of aperiodicity beyond that
+constexpr float kRegisterCost = 1.0f, kRegisterWidth = 0.6f;    // octaves around the usual pitch are free
 constexpr float kRegisterAperiodicity = 0.1f, kRegisterRate = 0.002f;   // 1 s of clear singing
-constexpr float kNoPitchCost = 1.3f;          // rarely wins: the voicing decision follows the path
+constexpr float kNoPitchCost = 2.0f;          // rarely wins: the voicing decision follows the path
 constexpr float kVoiceSwitchCost = 0.10f;
 constexpr float kEnterAperiodicity = 0.15f, kLeaveAperiodicity = 0.30f;
 // Over the whole window. Weak but lasting evidence is enough; brief evidence alone is not.
