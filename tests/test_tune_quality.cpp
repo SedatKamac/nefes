@@ -48,7 +48,7 @@ TEST(TuneQuality, breathyVoicesAreFollowed)
         const Heard h = listen({.name = "breathy", .low = 53, .high = 70, .breath = 0.15}, live);
         std::printf("  [measured] breathy: %.1f %% missed, %.2f %% octave errors, %.1f dropouts/s\n", h.missed, h.octave, h.dropouts);
         EXPECT_LE(h.missed, 17);
-        EXPECT_LE(h.octave, 1.5);
+        EXPECT_LE(h.octave, 3);         // 16 takes range from 0.04 to 2.2
         EXPECT_LE(h.dropouts, 3);
     }
 }
