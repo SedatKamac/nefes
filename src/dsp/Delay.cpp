@@ -9,6 +9,7 @@ namespace {
 constexpr double kMaxSeconds = 4.0;
 constexpr double kLowCutHz = 200.0;
 constexpr double kButterworthQ = 0.70710678;
+constexpr double kDuckDb = 12.0, kDuckReleaseMs = 100.0;
 constexpr double kBeats[] = { 0.25, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0 };   // kNoteNames
 
 double toneHz(float tone) noexcept { return 2000.0 * std::pow(6.0, static_cast<double>(tone)); }
@@ -21,7 +22,7 @@ void Delay::prepare(double sampleRate, int)
     lineL_.prepare(longest);
     lineR_.prepare(longest);
     tap_.prepare(sampleRate, 50.0);
-    ducker_.prepare(sampleRate, 12.0, 10.0, 250.0);
+    ducker_.prepare(sampleRate, kDuckDb, 0.0, kDuckReleaseMs);
     grid_.prepare(sampleRate);
     on_.prepare(sampleRate, 10.0);
     for (Smoother* s : { &feedback_, &sendGain_, &tone_, &midL_, &midR_, &side_ }) s->prepare(sampleRate, 50.0);

@@ -1,6 +1,8 @@
 // Nefes - open source vocal chain. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Saturator.h"
 
+#include <utility>
+
 namespace nefes {
 
 namespace {
@@ -9,7 +11,23 @@ constexpr double kDcBlockHz = 7.0;
 constexpr double kToneHz = 10000.0, kToneQ = 0.6;
 constexpr float kTopLossDb = 3.0f;       // Tape at full drive
 constexpr float kTubeBias = 0.46211716f;   // tanh(0.5): the resting point on the curve
-constexpr double kReferenceRms = 0.12589254;   // -18 dBFS
+constexpr float kWorkingDb = -18.0f;           // phrase level the curves are tuned for
+constexpr double kReferenceRms = 0.12589254;   // the same as a gain
+
+// What is driven. Below: a strong fundamental would modulate the formants, which is heard as mud.
+// Above: sibilants would leave difference tones among the words.
+constexpr double kBandLowHz = 250.0, kBandHighHz = 4500.0, kBandHighQ = 0.6;
+// Takes the fizz off what the curve adds. The voice itself does not pass this filter.
+constexpr double kSmoothHz = 8000.0, kSmoothQ = 0.6;
+
+// A take that is 10 dB quieter is driven 8 dB more: nearly the same sound at any input level, while
+// singing louder still pushes harder. Within a phrase the dynamics act on the curve in full.
+constexpr float kFollow = 0.8f, kMostUp = 15.0f, kMostDown = -9.0f;
+
+// The table below knows a typical voice. A slow comparison of input and output corrects the rest for
+// the real one; it listens only while somebody sings and is far too slow to pump.
+constexpr double kListenMs = 700.0;
+constexpr float kSingingDb = -16.0f, kMostTrimDb = 6.0f;
 
 enum : std::size_t { tape, tube, hard };
 
@@ -26,16 +44,19 @@ float shape(std::size_t type, float u) noexcept
     return std::erf(u);
 }
 
-// Input gains solved for the THD table in docs/design/MIX.md at 15, 50 and 100%.
-constexpr float kNearlyClean = 0.05f;
-constexpr float kDrive[3][3] = {{1.386f, 3.53f, 7.35f}, {0.243f, 1.236f, 4.427f}, {1.961f, 6.754f, 18.31f}};
+// Input gains solved for the THD table in docs/design/MIX.md at these settings.
+constexpr std::size_t kPoints = 4;
+constexpr float kPercent[kPoints] = {15.0f, 30.0f, 50.0f, 100.0f}, kNearlyClean = 0.05f;
+constexpr float kDrive[3][kPoints] = {
+    {3.125f, 4.89f, 6.968f, 12.65f}, {1.106f, 2.14f, 3.71f, 12.39f}, {4.406f, 6.496f, 9.357f, 18.02f}};
 
 float driveFor(std::size_t type, float percent) noexcept
 {
     const float* d = kDrive[type];
-    if (percent <= 15.0f) return kNearlyClean + (d[0] - kNearlyClean) * percent / 15.0f;
-    if (percent <= 50.0f) return d[0] * std::pow(d[1] / d[0], (percent - 15.0f) / 35.0f);
-    return d[1] * std::pow(d[2] / d[1], (percent - 50.0f) / 50.0f);
+    if (percent <= kPercent[0]) return kNearlyClean + (d[0] - kNearlyClean) * percent / kPercent[0];
+    std::size_t i = 1;
+    while (i + 1 < kPoints && percent > kPercent[i]) ++i;
+    return d[i - 1] * std::pow(d[i] / d[i - 1], (percent - kPercent[i - 1]) / (kPercent[i] - kPercent[i - 1]));
 }
 
 // Output gain that keeps the RMS of a voice at -18 dBFS. Speech amplitudes are
@@ -69,7 +90,12 @@ void Saturator::prepare(double sampleRate, int)
             tables_[t][i] = {drive, compensationFor(t, drive)};
         }
     oversampler_.prepare(fs_);
-    dry_.assign(static_cast<std::size_t>(std::max(1, latencySamples())), 0.0f);
+    for (auto* line : {&dry_, &band_}) line->assign(static_cast<std::size_t>(std::max(1, latencySamples())), 0.0f);
+    bandLow_.setCoeffs(design::highpass1(kBandLowHz, fs_));
+    bandHigh_.setCoeffs(design::lowpass(kBandHighHz, kBandHighQ, fs_));
+    smooth_.setCoeffs(design::lowpass(kSmoothHz, kSmoothQ, fs_));
+    level_.prepare(fs_, kWorkingDb);
+    listen_ = onePole(kListenMs, fs_);
     dcBlock_.setCoeffs(design::highpass1(kDcBlockHz, fs_));
     typeFadeStep_ = static_cast<float>(1.0 / (0.010 * fs_));
     drive_.prepare(fs_, 20.0);
@@ -82,9 +108,13 @@ void Saturator::prepare(double sampleRate, int)
 void Saturator::reset() noexcept
 {
     oversampler_.reset();
-    tone_.reset();
-    dcBlock_.reset();
-    std::fill(dry_.begin(), dry_.end(), 0.0f);
+    for (Biquad* f : {&tone_, &dcBlock_, &bandLow_, &bandHigh_, &smooth_}) f->reset();
+    level_.reset();
+    reach_ = 1.0f;
+    trim_ = 1.0f;
+    reachStep_ = trimStep_ = 0.0f;
+    inPower_ = outPower_ = kReferenceRms * kReferenceRms;
+    for (auto* line : {&dry_, &band_}) std::fill(line->begin(), line->end(), 0.0f);
     dryPos_ = 0;
     untilUpdate_ = 0;
     previousType_ = type_;
@@ -128,10 +158,26 @@ void Saturator::updateTone() noexcept
     tone_.setCoeffs(design::highShelf(kToneHz, kToneQ, topLoss_.skip(kUpdateEvery), fs_));
 }
 
+void Saturator::followPhrase() noexcept
+{
+    const float gain = dbToGain(std::clamp(kFollow * (kWorkingDb - level_.phraseDb()), kMostDown, kMostUp));
+    reachStep_ = (gain - reach_) / static_cast<float>(PhraseLevel::kPeriod);
+}
+
+void Saturator::matchLoudness() noexcept
+{
+    const float gain = dbToGain(std::clamp(powerToDb(inPower_) - powerToDb(outPower_), -kMostTrimDb, kMostTrimDb));
+    trimStep_ = (gain - trim_) / static_cast<float>(PhraseLevel::kPeriod);
+}
+
+float Saturator::pushDelayed(std::vector<float>& line, float x) const noexcept
+{
+    return latencySamples() > 0 ? std::exchange(line[dryPos_], x) : x;
+}
+
 void Saturator::process(float* mono, int n) noexcept
 {
     const auto factor = static_cast<std::size_t>(oversampler_.factor());
-    const bool delayed = latencySamples() > 0;
     Setting now = lookup(tables_[type_], drive_.current()), before = lookup(tables_[previousType_], drive_.current());
 
     for (int i = 0; i < n; ++i) {
@@ -142,13 +188,16 @@ void Saturator::process(float* mono, int n) noexcept
         --untilUpdate_;
 
         const float x = sanitize(mono[i]);
-        float dry = x;
-        if (delayed) {
-            dry = dry_[dryPos_];
-            dry_[dryPos_] = x;
-            if (++dryPos_ == dry_.size()) dryPos_ = 0;
-        }
+        const auto band = static_cast<float>(bandHigh_.process(bandLow_.process(x)));
+        const float dry = pushDelayed(dry_, x), dryBand = pushDelayed(band_, band);
+        if (++dryPos_ == dry_.size()) dryPos_ = 0;
 
+        reach_ += reachStep_;
+        trim_ += trimStep_;
+        if (level_.push(x)) {
+            followPhrase();
+            matchLoudness();
+        }
         if (drive_.isMoving()) {
             const float percent = drive_.next();
             now = lookup(tables_[type_], percent);
@@ -156,7 +205,7 @@ void Saturator::process(float* mono, int n) noexcept
         }
 
         std::array<float, Oversampler::maxFactor> high {};
-        oversampler_.up(x, high.data());
+        oversampler_.up(reach_ * band, high.data());
         for (std::size_t k = 0; k < factor; ++k) {
             const float in = high[k];
             float y = now.gain * shape(type_, now.drive * in);
@@ -168,12 +217,17 @@ void Saturator::process(float* mono, int n) noexcept
         }
         if (typeFade_ < 1.0f) typeFade_ = std::min(1.0f, typeFade_ + typeFadeStep_);
 
-        const double wet = tone_.process(dcBlock_.process(oversampler_.down(high.data())));
+        const double driven = oversampler_.down(high.data()) / reach_;
+        const double added = smooth_.process(dcBlock_.process(driven - dryBand));
+        const double raw = tone_.process(dry + added), wet = trim_ * raw;
+        if (level_.aboveDb() > kSingingDb) {
+            inPower_ += listen_ * (static_cast<double>(dry) * dry - inPower_);
+            outPower_ += listen_ * (raw * raw - outPower_);
+        }
         const float mix = wet_.next();
         mono[i] = mix <= 0.0f ? dry : static_cast<float>(dry + mix * (wet - dry));
     }
-    tone_.flush();
-    dcBlock_.flush();
+    for (Biquad* f : {&tone_, &dcBlock_, &bandLow_, &bandHigh_, &smooth_}) f->flush();
 }
 
 } // namespace nefes

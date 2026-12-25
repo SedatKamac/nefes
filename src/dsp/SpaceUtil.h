@@ -4,6 +4,7 @@
 // the ducker and the pink-noise grid used to normalise wet levels.
 #pragma once
 
+#include "PhraseLevel.h"
 #include "Smoother.h"
 
 #include <algorithm>
@@ -117,41 +118,75 @@ private:
     float fade_ = 1.0f, step_ = 1.0f;
 };
 
-// Lowers the wet signal while the singer sings. Full depth above -20 dBFS peak,
-// nothing below -45 dBFS, smoothed in dB.
+// The automatic sidechain: lowers the wet signal while the singer sings and lets it bloom after the
+// phrase. "Singing" means close to the level of the phrase itself, so take level does not matter and
+// breaths do not count. All smoothing happens in dB.
 class Ducker {
 public:
-    void prepare(double sampleRate, double maxDb, double attackMs, double releaseMs) noexcept
+    // maxDb applies to the whole band, presenceDb is the extra dip where words live.
+    void prepare(double sampleRate, double maxDb, double presenceDb, double releaseMs) noexcept
     {
+        rate_ = sampleRate / PhraseLevel::kPeriod;
         maxDb_ = static_cast<float>(maxDb);
-        hold_ = static_cast<float>(1.0 - onePole(12.0, sampleRate));
-        attack_ = static_cast<float>(onePole(attackMs, sampleRate / kPeriod));
-        release_ = static_cast<float>(onePole(releaseMs, sampleRate / kPeriod));
+        presenceDb_ = static_cast<float>(presenceDb);
+        attack_ = static_cast<float>(onePole(kAttackMs, rate_));
+        round_ = static_cast<float>(onePole(kRoundMs, rate_));
+        holdLength_ = static_cast<int>(kHoldMs * 0.001 * rate_);
+        setRelease(releaseMs);
+        level_.prepare(sampleRate, kFirstPhraseDb);
         reset();
     }
 
-    void reset() noexcept { envelope_ = depth_ = step_ = 0.0f; gain_ = 1.0f; count_ = 0; }
-    void setAmount(float zeroToOne) noexcept { amount_ = zeroToOne; }
-
-    float next(float key) noexcept
+    void reset() noexcept
     {
-        envelope_ = std::max(std::abs(key), envelope_ * hold_);
-        if (count_ == 0) {
-            count_ = kPeriod;
-            const float x = std::clamp((gainToDb(envelope_) + 45.0f) / 25.0f, 0.0f, 1.0f);
-            const float target = maxDb_ * amount_ * x * x * (3.0f - 2.0f * x);
-            depth_ += (target > depth_ ? attack_ : release_) * (target - depth_);
-            step_ = (dbToGain(-depth_) - gain_) / static_cast<float>(kPeriod);
-        }
-        --count_;
-        return gain_ += step_;
+        level_.reset();
+        singing_ = depth_ = late_ = step_ = presence_ = presenceStep_ = 0.0f;
+        gain_ = 1.0f;
+        hold_ = 0;
     }
 
+    void setAmount(float zeroToOne) noexcept { amount_ = zeroToOne; }
+    void setRelease(double ms) noexcept { release_ = static_cast<float>(onePole(ms, rate_)); }
+
+    // Gain of the whole band.
+    float next(float key) noexcept
+    {
+        gain_ += step_;
+        presence_ += presenceStep_;
+        if (level_.push(key)) update();
+        return gain_;
+    }
+
+    // Subtract this share of the presence band. 0 = no dip.
+    float presence() const noexcept { return presence_; }
+
 private:
-    static constexpr int kPeriod = 16;
-    float maxDb_ = 0.0f, amount_ = 0.0f, hold_ = 0.0f, attack_ = 1.0f, release_ = 1.0f;
-    float envelope_ = 0.0f, depth_ = 0.0f, gain_ = 1.0f, step_ = 0.0f;
-    int count_ = 0;
+    static constexpr double kAttackMs = 12.0, kHoldMs = 110.0, kRoundMs = 45.0;
+    static constexpr float kFirstPhraseDb = -30.0f;
+    static constexpr float kNotSingingDb = -16.0f, kSingingDb = -8.0f;   // relative to the phrase
+
+    void update() noexcept
+    {
+        const float x = std::clamp((level_.aboveDb() - kNotSingingDb) / (kSingingDb - kNotSingingDb), 0.0f, 1.0f);
+        const float now = x * x * (3.0f - 2.0f * x);
+        if (now >= singing_) { singing_ = now; hold_ = holdLength_; }   // the hold bridges stop consonants
+        else if (hold_ > 0) --hold_;
+        else singing_ = now;
+
+        const float target = amount_ * singing_;
+        depth_ += (target > depth_ ? attack_ : release_) * (target - depth_);
+        late_ += round_ * (depth_ - late_);                 // follows late, so the release starts softly
+        const float depth = std::max(depth_, late_);
+        step_ = (dbToGain(-maxDb_ * depth) - gain_) / static_cast<float>(PhraseLevel::kPeriod);
+        presenceStep_ = (1.0f - dbToGain(-presenceDb_ * depth) - presence_) / static_cast<float>(PhraseLevel::kPeriod);
+    }
+
+    PhraseLevel level_;
+    double rate_ = 3000.0;
+    float maxDb_ = 0.0f, presenceDb_ = 0.0f, amount_ = 0.0f, attack_ = 1.0f, release_ = 1.0f, round_ = 1.0f;
+    float singing_ = 0.0f, depth_ = 0.0f, late_ = 0.0f;
+    float gain_ = 1.0f, step_ = 0.0f, presence_ = 0.0f, presenceStep_ = 0.0f;
+    int hold_ = 0, holdLength_ = 0;
 };
 
 // Pink noise from 20 Hz to 20 kHz carries the same power in each of these

@@ -108,7 +108,7 @@ inline constexpr std::array<ParamInfo, kNumParams> kParams {{
 
     detail::toggle(P::satOn, "satOn", "Saturation On", true),
     detail::choice(P::satType, "satType", "Saturation Type", kSatNames, 3, 0),
-    detail::lin(P::satDrive, "satDrive", "Drive", "%", 0, 100, 15),
+    detail::lin(P::satDrive, "satDrive", "Drive", "%", 0, 100, 20),
     detail::lin(P::satMix, "satMix", "Saturation Mix", "%", 0, 100, 100),
 
     detail::toggle(P::doublerOn, "doublerOn", "Doubler On", false),
@@ -130,8 +130,8 @@ inline constexpr std::array<ParamInfo, kNumParams> kParams {{
     detail::skew(P::reverbDecay, "reverbDecay", "Decay", "s", 0.2f, 10, 1.6f, 2),
     detail::lin(P::reverbPreDelay, "reverbPreDelay", "Pre-Delay", "ms", 0, 200, 25),
     detail::lin(P::reverbTone, "reverbTone", "Reverb Tone", "%", 0, 100, 50),
-    detail::lin(P::reverbDuck, "reverbDuck", "Reverb Duck", "%", 0, 100, 30),
-    detail::lin(P::reverbMix, "reverbMix", "Reverb", "%", 0, 100, 14),               // send level, dry untouched
+    detail::lin(P::reverbDuck, "reverbDuck", "Reverb Duck", "%", 0, 100, 60),
+    detail::lin(P::reverbMix, "reverbMix", "Reverb", "%", 0, 100, 20),               // send level, dry untouched
 
     detail::toggle(P::limiterOn, "limiterOn", "Limiter On", true),
     detail::lin(P::limiterCeiling, "limiterCeiling", "Ceiling", "dB", -12, 0, -1),

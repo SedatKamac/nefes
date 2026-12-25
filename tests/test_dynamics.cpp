@@ -388,10 +388,10 @@ TEST(DynamicsTest, DefaultGainStagingKeepsAVoiceNearMinus18)
 // --- Saturator ---------------------------------------------------------------
 TEST(SaturatorTest, DistortionMatchesTheTable)
 {
-    const double want[3][3] = {{0.5, 3, 10}, {1, 5, 15}, {1, 10, 30}};
+    const double want[3][4] = {{2, 4.5, 8, 17}, {4, 7.5, 12, 22}, {4, 8, 14, 26}};
     for (int type = 0; type < 3; ++type)
-        for (int d = 0; d < 3; ++d) {
-            const float drive[] = {15, 50, 100};
+        for (int d = 0; d < 4; ++d) {
+            const float drive[] = {15, 30, 50, 100};
             const auto v = with(defaultValues(), {{P::satType, float(type)}, {P::satDrive, drive[d]}});
             const Signal out = render<Saturator>(sine(1000, -18, 48000, 96000), v);
             double sum = 0.0, h2 = 0.0;
@@ -407,6 +407,7 @@ TEST(SaturatorTest, DistortionMatchesTheTable)
         }
 }
 
+// Seven seconds let the slow level followers settle; their last drift would be read as aliasing.
 // The band is 0 to 20 kHz: the half-band filter lets harmonics just above Nyquist
 // fold into the inaudible strip between 20 kHz and Nyquist. That part is printed.
 TEST(SaturatorTest, AudibleAliasingStaysBelowMinus70)
@@ -416,13 +417,13 @@ TEST(SaturatorTest, AudibleAliasingStaysBelowMinus70)
             const auto v = with(defaultValues(), {{P::satType, float(type)}, {P::satDrive, 100}});
             double worst = -200.0, worstAbove = -200.0;
             for (double hz : {3989.0, 5011.0, 7001.0}) {
-                const Signal out = render<Saturator>(sine(hz, -18, fs, int(2 * fs)), v, fs);
+                const Signal out = render<Saturator>(sine(hz, -18, fs, int(8 * fs)), v, fs);
                 double audible = 1e-20, above = 1e-20;
                 for (int k = 2; k < 80; ++k) {
                     const double folded = std::abs(hz * k - fs * std::round(hz * k / fs));
-                    if (hz * k > fs / 2) { (folded <= 20000 ? audible : above) += std::pow(toneAmp(out, folded, fs, std::size_t(fs)), 2); }
+                    if (hz * k > fs / 2) { (folded <= 20000 ? audible : above) += std::pow(toneAmp(out, folded, fs, std::size_t(7 * fs)), 2); }
                 }
-                const double carrier = std::pow(toneAmp(out, hz, fs, std::size_t(fs)), 2);
+                const double carrier = std::pow(toneAmp(out, hz, fs, std::size_t(7 * fs)), 2);
                 worst = std::max(worst, 10 * std::log10(audible / carrier));
                 worstAbove = std::max(worstAbove, 10 * std::log10(above / carrier));
             }
