@@ -8,6 +8,7 @@
 
 #include "assist/Interpreter.h"
 #include "assist/Styles.h"
+#include "dsp/KeyFinder.h"
 
 namespace nefes {
 
@@ -27,6 +28,7 @@ public:
     // Parameter IDs are the `key` strings of dsp/Params.h, values are in real units.
     virtual juce::AudioProcessorValueTreeState& parameters() = 0;
     virtual Meters meters() const = 0;
+    virtual KeyGuess keyGuess() const = 0;              // from the singing so far; offer it only when ready
 
     // Text request, for example "daha karanlık, C# minör". Applies the result as one undoable step.
     virtual AssistResult ask(const juce::String& text) = 0;

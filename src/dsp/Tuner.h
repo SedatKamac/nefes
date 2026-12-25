@@ -4,6 +4,7 @@
 // latency chosen in prepare(). See docs/design/TUNE.md.
 #pragma once
 
+#include "dsp/KeyFinder.h"
 #include "dsp/Params.h"
 #include "dsp/PitchCorrector.h"
 #include "dsp/PitchDetector.h"
@@ -26,6 +27,9 @@ public:
     float detectedHz() const noexcept { return detected_.load(std::memory_order_relaxed); }
     float targetHz() const noexcept { return target_.load(std::memory_order_relaxed); }
     float correctionCents() const noexcept { return cents_.load(std::memory_order_relaxed); }
+
+    // Works while the tuner is off, too. Any thread.
+    KeyGuess keyGuess() const noexcept { return {}; }
 
 private:
     static_assert(std::atomic<float>::is_always_lock_free);

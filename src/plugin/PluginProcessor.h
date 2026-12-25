@@ -49,6 +49,7 @@ public:
     // UiBridge
     juce::AudioProcessorValueTreeState& parameters() override { return apvts_; }
     Meters meters() const override;
+    KeyGuess keyGuess() const override { return chain_.tuner().keyGuess(); }
     AssistResult ask(const juce::String& text) override;
     void applyStyle(const juce::String& styleId) override;
     juce::String currentStyleId() const override;
